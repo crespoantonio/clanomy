@@ -6,6 +6,7 @@ from sqlmodel import Session
 
 from src.db.session import get_session
 from src.core.security import verify_cron_secret
+from src.services.agent.session_store import purge_expired_sessions
 from src.services.notification_scheduler import run_daily_trial_notifications
 
 logger = logging.getLogger(__name__)
@@ -34,13 +35,17 @@ async def trigger_trial_lifecycle_job(
     logger.info("Executing trial lifecycle job triggered via internal HTTP endpoint...")
     try:
         result = await run_daily_trial_notifications(session=session)
-        logger.info(f"Trial lifecycle job completed successfully: {result}")
+        purged_sessions = await purge_expired_sessions(ttl_seconds=900)
+        logger.info(
+            f"Trial lifecycle job completed successfully: {result} (purged_agent_sessions={purged_sessions})"
+        )
         return {
             "status": "success",
             "job": "trial-lifecycle",
             "day_50_processed": result.get("day_50_processed", 0),
             "day_60_processed": result.get("day_60_processed", 0),
             "daily_quotas_reset": result.get("daily_quotas_reset", 0),
+            "purged_agent_sessions": purged_sessions,
             "timestamp": datetime.now(timezone.utc).isoformat()
         }
     except Exception as e:

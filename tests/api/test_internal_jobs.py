@@ -4,9 +4,10 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlalchemy.pool import StaticPool
 
+from uuid import uuid4
 from src.main import app
 from src.core.config import settings
-from src.db.models import Family, User, Transaction
+from src.db.models import AgentSession, Family, User, Transaction
 from src.db.session import get_session
 
 @pytest.fixture
@@ -114,3 +115,59 @@ def test_trial_lifecycle_executes_transitions_and_guarantees_idempotency(client,
     )
     assert resp2.status_code == 200
     assert resp2.json()["day_60_processed"] == 0
+
+
+def test_trial_lifecycle_purges_expired_agent_sessions(client, monkeypatch, tmp_path):
+    secret = "purge_sessions_secret_123"
+    monkeypatch.setattr(settings, "CRON_SECRET", secret)
+    monkeypatch.setattr(settings, "ENABLE_SUBSCRIPTIONS", False)
+
+    import src.db.session as db_session
+    import src.services.agent.session_store as store_mod
+
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'test_purge_sessions.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    SQLModel.metadata.create_all(test_engine)
+
+    monkeypatch.setattr(db_session, "engine", test_engine)
+    monkeypatch.setattr(store_mod, "_agent_session_store", None)
+
+    now = datetime.now(timezone.utc)
+    expired_uid = uuid4()
+    active_uid = uuid4()
+
+    with Session(test_engine) as session:
+        session.add(
+            AgentSession(
+                session_key=f"solo:{expired_uid}",
+                family_id=None,
+                user_id=expired_uid,
+                messages_json=[{"role": "user", "parts": [{"text": "Expired"}]}],
+                updated_at=now - timedelta(seconds=950),
+            )
+        )
+        session.add(
+            AgentSession(
+                session_key=f"solo:{active_uid}",
+                family_id=None,
+                user_id=active_uid,
+                messages_json=[{"role": "user", "parts": [{"text": "Active"}]}],
+                updated_at=now - timedelta(seconds=60),
+            )
+        )
+        session.commit()
+
+    resp = client.post(
+        "/api/internal/jobs/trial-lifecycle",
+        headers={"X-Job-Secret": secret},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["purged_agent_sessions"] == 1
+
+    with Session(test_engine) as session:
+        remaining = session.exec(select(AgentSession)).all()
+        assert len(remaining) == 1
+        assert remaining[0].session_key == f"solo:{active_uid}"

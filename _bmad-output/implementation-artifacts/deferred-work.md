@@ -68,3 +68,10 @@
 - **Active Pro subscription check in `join_family_via_invite`**: In `family_service.py:join_family_via_invite`, deleting a solo family does not check for active Paddle subscriptions (`paddle_subscription_id`), unlike `leave_family` which blocks leaving with `LEAVE_FAMILY_ADMIN_ACTIVE_PRO_BLOCKED`. Pre-existing behavior deferred for future subscription guardrail hardening.
 - **Modular extraction of `_handle_callback_query` to external file**: `_handle_callback_query` was modularized inside `src/api/routes/telegram.py` to preserve legacy mock targets in `test_telegram_bills_interactive.py`. Moving to a separate file deferred to avoid cascading test mock refactoring.
 
+
+- source_spec: `_bmad-output/implementation-artifacts/27-1-dependencies-podman-tls-readiness-agent-session-sqlmodel-and-migration-0014.md`
+  summary: Replace single global asyncio.Lock held across asyncio.to_thread DB calls in HybridAgentSessionStore with per-key locking or non-blocking DB I/O.
+  evidence: Verified in src/services/agent/session_store.py:157-245; serializes concurrent users on the same worker under slow DB I/O.
+- source_spec: `_bmad-output/implementation-artifacts/27-1-dependencies-podman-tls-readiness-agent-session-sqlmodel-and-migration-0014.md`
+  summary: Surface or handle DB deletion failures in HybridAgentSessionStore._db_delete_session so failed deletes do not allow stale sessions to reappear on cold read.
+  evidence: Verified in src/services/agent/session_store.py:133-142; exceptions are logged and swallowed.

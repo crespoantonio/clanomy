@@ -1617,3 +1617,74 @@ So that I never see raw stack traces, technical error jargon, or empty responses
 **And** when `complete_chat_with_tools` times out, raises an unhandled error, or returns an empty response after exhausting iterations
 **Then** the Fallback Circuit Breaker automatically falls back to `DecoupledQueryPipeline` or deterministic query logic to construct a verified answer.
 **And** logs structured error telemetry for debugging and monitoring.
+
+
+---
+
+## Epic 27: PydanticAI Multi-Provider Orchestration, Durable Session Persistence & Two-Step Encrypted Ledger Query DSL
+
+Upgrade Clanomy's conversational query runtime to a primary `pydantic-ai-slim` multi-provider tool-calling loop backed by a 15-minute TTL PostgreSQL `JSONB` + LRU session store and a Two-Step Bilingual Encrypted Ledger Query DSL (`search_ledger`), resolving historical item/concept inquiries (such as *"¿Cuánto pagué de cuotas de autos los últimos 3 meses?"*), opaque merchant aliases, settled-bill deduplication, and multi-turn follow-ups with 100% zero-knowledge Fernet and `Decimal` integrity.
+
+### Story 27.1: Dependencies, Podman TLS Readiness, `AgentSession` SQLModel & Migration `0014`
+As a Platform & Security Engineer,
+I want `pydantic-ai-slim`, `rapidfuzz`, and `snowballstemmer` pinned cleanly with container TLS trust certificates and an RLS-protected `agent_session` PostgreSQL table,
+So that multi-turn agent sessions survive server restarts and multi-worker deployments while strictly honoring Clanomy's 15-minute privacy decay and Podman build reliability.
+
+**Acceptance Criteria:**
+**Given** Clanomy's dependency manifest (`requirements.in` / `requirements.txt`) and container build definition (`Dockerfile`)
+**When** dependencies and database migrations execute on startup
+**Then** `pydantic-ai-slim[google,openai,groq]`, `rapidfuzz`, and `snowballstemmer` are installed without co-installing the monolithic `pydantic-ai` meta-package, and `ca-certificates` is present in the container image for `httpx2` TLS verification.
+**And** SQLModel defines `AgentSession` (`agent_session` table) with `session_key` (PK), `family_id` (nullable UUID, indexed), `user_id` (UUID, indexed), `messages_json` (`JSONB` / JSON text fallback on SQLite unit tests), and `updated_at` (UTC `datetime`, indexed).
+**And** Alembic migration `0014_add_agent_session_table.py` creates `agent_session` and enables PostgreSQL Row-Level Security revoking public `anon`/`authenticated` PostgREST access.
+**And** `HybridAgentSessionStore` combines a module-singleton LRU cache (`max_sessions=1000`) with PostgreSQL persistence, expiring sessions idle for `>900` seconds on read and purging expired rows during `/api/internal/jobs/trial-lifecycle`.
+
+### Story 27.2: Bilingual Encrypted Ledger Query DSL (`search_ledger`), Settled-Bill Deduplication & Two-Step Distinct-Vocabulary Self-Correction
+As a Clanomy User,
+I want to ask historical or projected questions about any specific expense concept, merchant, or custom date range in Spanish or English (even with plurals, accents, typos, or brand aliases like *"Plan Rombo"*),
+So that I always get the exact mathematical sum and itemized breakdown of that obligation without salaries, currency exchanges, or double-counted bills polluting the total.
+
+**Acceptance Criteria:**
+**Given** Fernet-encrypted `Transaction` and `ScheduledBill` records for a household
+**When** `search_ledger` executes with date bounds (`start_date`/`end_date` or `timeframe`), `tx_type` (default `"expense"`), and `search_terms` or `exact_concepts`
+**Then** SQL narrows strictly by `family_id`, timezone-projected UTC timestamps, and `tx_type` (bounded by `MAX_DECRYPTED_RECORDS=2000`), excluding `category == "Exchange"` swap legs on default expense queries and deduplicating `ScheduledBill` (`status='paid'`) rows whose `paid_transaction_id` matches a `Transaction`.
+**And** `ConceptMatcher` normalizes tokens via bilingual stopword removal, Snowball Spanish/English stemming (*prior* to NFKD accent folding), weak-head-noun subset protection (preventing `"cuota"` alone from matching `"Cuota gimnasio"`), and explicit `RapidFuzz >= 3.0` composite scoring (`cutoff >= 82.0`).
+**And** when `search_terms` yields `0` confident matches in a non-empty window, `search_ledger` triggers Two-Step Distinct-Vocabulary Self-Correction (`ModelRetry` returning up to `80` `distinct_concepts_in_window` with counts) so the agent re-queries via `exact_concepts=[...]`.
+**And** all returned currency totals and monthly/category/concept group breakdowns are computed in Python `Decimal` while capping `exemplars` at `10` rows.
+
+### Story 27.3: PydanticAI Multi-Provider `AgentService` Refactor (`FallbackModel`, `ModelMessagesTypeAdapter` & Atomic `ProcessHistory`)
+As a Household Member,
+I want the conversational financial assistant to seamlessly call ledger tools, remember my last 3 turns without context corruption, and automatically fail over across AI providers if one hiccups,
+So that multi-turn financial conversations remain fast, accurate, and resilient across Gemini, Groq, OpenAI, and Ollama.
+
+**Acceptance Criteria:**
+**Given** an active inquiry entering `AgentService.run()`
+**When** `AgentService` executes the turn
+**Then** `AgentContext.family_id` safely accepts `Optional[UUID] = None` (resolving `effective_family_id = family_id or user_id` without `ValidationError`) and shares the module-singleton `HybridAgentSessionStore`.
+**And** `AgentService` builds a `pydantic-ai-slim` `Agent` backed by `FallbackModel` chaining all configured providers (`GoogleModel`, `GroqModel` with `temperature=0.1` and `parallel_tool_calls=False`, `OpenAIChatModel`, `OllamaModel`), automatically failing over on `ModelAPIError` / `ModelHTTPError` (4xx/5xx, including Groq `400 tool_use_failed`).
+**And** multi-turn history round-trips via `ModelMessagesTypeAdapter` (preserving Gemini 2.5+ `thought_signature` part metadata) and trims via `ProcessHistory` strictly at outer user-request boundaries (`max 3 user turns`) so `ToolCallPart` and `ToolReturnPart` pairs are never orphaned.
+**And** if all providers fail (`FallbackExceptionGroup`), timeout, or return empty text, the Fallback Circuit Breaker invokes the repaired deterministic query summary without exposing tracebacks.
+
+### Story 27.4: `AIOrchestrator` Primary Agent Routing Inversion, Legacy Fallback Parity-Gate Repair & Spanish Query/Marker Hardening
+As a Spanish or English Telegram User,
+I want my natural-language questions routed directly to the intelligent ledger agent and my Spanish scheduled bills confirmed in Spanish,
+So that logging `"Cuota auto $716946,16 10/12"` and asking `"Me podes decir cuanto pague de cuotas de autos los ultimos 3 meses?"` work naturally end-to-end.
+
+**Acceptance Criteria:**
+**Given** incoming messages in `telegram_webhook` and `AIOrchestrator._orchestrate_impl()`
+**When** `unified.action == "query"` (or a zero-amount non-payment question is detected) and `ENABLE_AGENTIC_CORE=true`
+**Then** `AIOrchestrator` invokes `AgentService.run()` **first** as the primary query handler (appending overdue bill reminders on general monthly status checks), using `DecoupledQueryPipeline` only as circuit-breaker fallback.
+**And** `ExtractionService` regex fallback (`fallback.py`) recognizes Spanish inquiry prefixes (`"cuanto"`, `"cuánto"`, `"me podes"`, `"decime"`) containing past-tense `"pague"`/`"pagué"` as `action="query"` rather than zero-amount bill settlement claims.
+**And** `is_spanish_text()` (`src/templates/common.py`) and `_is_query_or_command()` (`src/api/routes/telegram.py`) include Spanish financial and inquiry markers (`"cuota"`, `"cuotas"`, `"auto"`, `"vto"`, `"vencimiento"`, `"cuanto"`, `"cuánto"`, `"pague"`, `"pagué"`, `"me podes"`, `"ultimos"`, `"últimos"`).
+**And** in the circuit-breaker `DecoupledQueryPipeline`, `DatasetRouter` enforces `tx_type="expense"` on default expense queries and `QuerySynthesizer.verify_response_parity()` skips unfiltered grand-total enforcement whenever `concept_hints` or sub-filters are active.
+
+### Story 27.5: End-to-End Bilingual Concept-Query Golden Regression Suite & Multi-Turn Integration Tests
+As a Master Test Architect and Developer,
+I want deterministic integration and regression tests covering `AIOrchestrator` -> `AgentService` -> `search_ledger` across Spanish/English concept queries, settled-bill deduplication, two-step alias resolution, and restart-persistent 15-minute session memory,
+So that dead-path wiring regressions and math contamination can never slip past CI again.
+
+**Acceptance Criteria:**
+**Given** deterministic `pydantic-ai` `FunctionModel` / `TestModel` fixtures and encrypted SQLModel test ledgers in `tests/`
+**When** the full `pytest` suite runs in CI without external network calls
+**Then** end-to-end tests through `AIOrchestrator.simulate_message()` verify that `"Me podes decir cuanto pague de cuotas de autos los ultimos 3 meses?"` invokes `AgentService` -> `search_ledger`, excludes `Salary` and `Exchange` rows, deduplicates settled `ScheduledBill` rows, and returns the exact car-installment sum.
+**And** tests verify Two-Step `ModelRetry` concept resolution on opaque aliases (*"Plan Rombo"*), Spanish scheduled-bill confirmation on `"Cuota auto $716946,16 10/12"`, atomic `ProcessHistory` turn-boundary slicing, `HybridAgentSessionStore` persistence across `AgentService()` re-instantiation + `>900s` TTL expiry, and Groq `400 ModelHTTPError` failover via `FallbackModel`.
+**And** 100% of existing and new tests pass with ≥85% coverage maintained.

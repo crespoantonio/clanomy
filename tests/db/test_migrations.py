@@ -38,7 +38,7 @@ def test_run_migrations_sqlite_isolated(tmp_path):
     with Session(test_engine) as session:
         # Check alembic_version table
         version_result = session.exec(text("SELECT version_num FROM alembic_version")).one()
-        assert version_result[0] == "0013_paddle_subscriptions"
+        assert version_result[0] == "0014_add_agent_session_table"
         
         # Check family table
         family_cols = session.exec(text("PRAGMA table_info(family)")).all()
@@ -90,6 +90,15 @@ def test_run_migrations_sqlite_isolated(tmp_path):
         assert "category" in tx_col_names
         assert "amount" in tx_col_names
 
+        # Check agent_session table
+        agent_session_cols = session.exec(text("PRAGMA table_info(agent_session)")).all()
+        agent_session_col_names = [col[1] for col in agent_session_cols]
+        assert "session_key" in agent_session_col_names
+        assert "family_id" in agent_session_col_names
+        assert "user_id" in agent_session_col_names
+        assert "messages_json" in agent_session_col_names
+        assert "updated_at" in agent_session_col_names
+
 def test_run_migrations_helper_isolated(monkeypatch, tmp_path):
     """Verify run_migrations() helper executes cleanly with dynamic settings."""
     test_db_path = tmp_path / "test_helper.db"
@@ -104,7 +113,7 @@ def test_run_migrations_helper_isolated(monkeypatch, tmp_path):
     test_engine = create_engine(test_db_url)
     with Session(test_engine) as session:
         version_result = session.exec(text("SELECT version_num FROM alembic_version")).one()
-        assert version_result[0] == "0013_paddle_subscriptions"
+        assert version_result[0] == "0014_add_agent_session_table"
 
 def test_run_migrations_with_percent_encoded_url(monkeypatch, tmp_path):
     """Verify run_migrations() handles database URLs with % encoding (e.g. passwords)."""
@@ -119,7 +128,7 @@ def test_run_migrations_with_percent_encoded_url(monkeypatch, tmp_path):
     test_engine = create_engine(test_db_url)
     with Session(test_engine) as session:
         version_result = session.exec(text("SELECT version_num FROM alembic_version")).one()
-        assert version_result[0] == "0013_paddle_subscriptions"
+        assert version_result[0] == "0014_add_agent_session_table"
 
 
 

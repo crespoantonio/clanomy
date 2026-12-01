@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from src.core.config import settings
 from src.core.llm.providers.gemini_provider import GeminiProvider
 from src.services.query.service import QueryService
+from src.services.agent.session_store import HybridAgentSessionStore, get_agent_session_store
 from src.services.agent.tools import (
     CLANOMY_TOOLS_DECLARATIONS,
     AgentContext,
@@ -110,12 +111,17 @@ class AgentService:
         self,
         provider: Optional[GeminiProvider] = None,
         query_service: Optional[QueryService] = None,
-        session_store: Optional[_BoundedAgentSessionStore] = None,
+        session_store: Optional[Any] = None,
         ttl_seconds: int = 900
     ):
         self.provider = provider or GeminiProvider()
         self.query_service = query_service or QueryService()
-        self.session_store = session_store or _BoundedAgentSessionStore(ttl_seconds=ttl_seconds)
+        if session_store is not None:
+            self.session_store = session_store
+        elif ttl_seconds == 900:
+            self.session_store = get_agent_session_store()
+        else:
+            self.session_store = HybridAgentSessionStore(ttl_seconds=ttl_seconds)
 
     async def clear_session(self, user_id: UUID, family_id: Optional[UUID] = None) -> None:
         """Clears active conversation session history for the given user/family."""

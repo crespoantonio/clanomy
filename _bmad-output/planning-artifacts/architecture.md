@@ -1012,3 +1012,61 @@ sequenceDiagram
   - **Fallback Circuit Breaker (`AgentService`):**
     - Protects user interaction against unhandled AI provider errors, timeout terminations, or loop exhaustions (`max_iterations` reached with empty text).
     - Automatically trips the circuit breaker to invoke the deterministic `DecoupledQueryPipeline`, transforming stochastic execution failures into guaranteed, mathematically accurate responses.
+
+
+---
+
+### 22. PydanticAI Multi-Provider Orchestration, Durable Session Persistence & Two-Step Encrypted Ledger Query DSL (Epic 27)
+
+- **Post-Epic 26 Production Diagnosis & Architectural Motivation:**
+  - Live telemetry on bilingual item-level historical inquiries (e.g., logging `"Cuota auto $716946,16 10/12"` followed by `"Me podes decir cuanto pague de cuotas de autos los ultimos 3 meses?"`) surfaced four systemic architectural gaps:
+    1. **Inverted Agentic Routing & Ephemeral Session Bug:** `AIOrchestrator._orchestrate_impl()` executed `DecoupledQueryPipeline.execute()` *before* `AgentService`, burying `_run_agentic_query()` inside an unreachable `except` block. Furthermore, `_run_agentic_query()` instantiated `AgentService()` per call with an instance-scoped `_BoundedAgentSessionStore()`, garbage-collecting multi-turn history immediately, while `AgentContext.family_id: UUID` crashed on `None` and `AgentService` hardcoded `GeminiProvider()`.
+    2. **Zero-Knowledge Encryption vs. SQL Querying:** Because `Transaction.concept`/`amount` and `ScheduledBill.concept`/`amount` use randomized-IV Fernet (`AES-128-CBC + HMAC-SHA256`), SQL Text-to-SQL (`ILIKE`, `pg_trgm`, `SUM`) is physically impossible in PostgreSQL, and HMAC blind indexes only match exact equality (`=`) while leaking recurring token frequencies.
+    3. **Dataset Contamination & Post-Hoc Parity-Gate Rejection:** `DatasetRouter` omitted `tx_type="expense"` on default expense queries (mixing `Salary` and FX `Exchange` inflows into spending totals), lacked Spanish plural/stopword normalization (`"cuotas de autos"` vs `"Cuota auto"`), double-counted settled bills (`ScheduledBill.status='paid'` + `Transaction`), and `QuerySynthesizer.verify_response_parity()` rejected valid car-installment answers whenever the unfiltered 90-day grand total was absent—overwriting them with generic `📊 Gastos (last_90_days):` macro dumps.
+    4. **2026 Multi-Provider Tool-Calling Protocol Fragmentation:** Supporting multi-turn tool loops across Gemini 2.5+ (mandatory `thought_signature` part echoing), OpenAI (`strict: true` recursive JSON schema rules), Groq `llama-3.3-70b` (`400 tool_use_failed` XML/parallel quirks), and Ollama via hand-rolled `httpx` wrappers creates high protocol-maintenance risk.
+
+- **Selected Architecture (Deep Recon Benchmark Winner — 86.5 / 100):**
+  - **PydanticAI Slim Behind the `AgentService.run()` Reversibility Seam (`src/services/agent/service.py`):**
+    - Encapsulates `pydantic-ai-slim[google,openai,groq]` (`>=2.77.0`) inside `AgentService.run()`, preserving its external async signature as a clean reversibility facade for `AIOrchestrator` and test suites.
+    - Dynamically constructs a `FallbackModel` chain from configured environment credentials (`GoogleModel` $\rightarrow$ `GroqModel` / `OpenAIChatModel` / `OllamaModel`), automatically failing over on `ModelAPIError` / `ModelHTTPError` (HTTP `4xx`/`5xx`, including Groq `400 tool_use_failed`), enforcing `temperature=0.1` and `parallel_tool_calls=False` on Groq.
+    - Promotes `AgentService.run()` to the **primary** query handler in `AIOrchestrator._orchestrate_impl()` (both `unified.action == "query"` and zero-amount non-payment inquiries), keeping a repaired deterministic summary strictly as the last-resort Fallback Circuit Breaker.
+  - **Hybrid Two-Tier 15-Minute Session Store (`src/services/agent/session_store.py` & Migration `0014_add_agent_session_table.py`):**
+    - Introduces SQLModel `AgentSession` (`table="agent_session"` with PostgreSQL Row-Level Security enabled): `session_key` (`"{family_id or 'solo'}:{user_id}"`, PK), `family_id` (indexed nullable UUID), `user_id` (indexed UUID), `messages_json` (`JSONB` serialized via `ModelMessagesTypeAdapter.dump_json()`), and `updated_at` (indexed UTC `datetime`).
+    - Fronted by a module-singleton LRU cache (`max_sessions=1000`) for 0-DB-read warm hits and 1-upsert writes per turn, surviving Render container restarts and multi-worker scaling.
+    - Enforces strict 15-minute (`900s`) inactivity privacy decay on read, purges expired rows during the daily `/api/internal/jobs/trial-lifecycle` maintenance job, and trims prompt context via `ProcessHistory` strictly on outer user-request boundaries (`max_user_turns=3`) so `ToolCallPart`/`ToolReturnPart` pairs and Gemini `thought_signature` blobs are never orphaned.
+  - **Two-Step Encrypted Ledger Query DSL (`search_ledger` in `src/services/agent/tools.py` & `src/services/query/concept_matcher.py`):**
+    - Executes parameterized SQL metadata pushdown (`family_id`, timezone-resolved UTC `start_date..end_date`, `tx_type="expense"` default, bounded by `MAX_DECRYPTED_RECORDS=2000`), excluding FX `Exchange` swaps by default and deduplicating settled `ScheduledBill` rows whose `paid_transaction_id` exists in `Transaction`.
+    - Runs Snowball Spanish/English stemming (*before* NFKD accent folding so accented Spanish suffixes stem properly) + bilingual stopword stripping + weak-head-noun guard (`"cuota"` alone cannot match `"Cuota gimnasio"` when paired with `"auto"`) + `RapidFuzz >= 3.0` (`0.6 * token_set_ratio + 0.4 * WRatio`, `cutoff >= 82.0`).
+    - **Two-Step Distinct-Vocabulary Self-Correction (`ModelRetry`):** When `search_terms` matches `0` records in a populated window (e.g., cross-lingual `"car installments"` or financier aliases like `"Plan Rombo"`), `search_ledger` raises `ModelRetry` (`retries=2`) carrying up to `80` `distinct_concepts_in_window` (concept label + count only). The agent immediately re-calls `search_ledger(exact_concepts=[...])` and receives Python `Decimal`-exact currency totals, monthly/category breakdowns, and up to `10` representative exemplars.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Telegram User
+    participant Orch as AIOrchestrator
+    participant Agent as AgentService (pydantic-ai-slim + FallbackModel)
+    participant Store as HybridSessionStore (LRU + agent_session JSONB)
+    participant Tool as search_ledger (Encrypted DSL)
+    participant DB as PostgreSQL (Fernet Ciphertexts)
+
+    User->>Orch: "Me podes decir cuanto pague de cuotas de autos los ultimos 3 meses?"
+    Orch->>Agent: run(text, user_id, family_id, tz, currency, is_spanish=True)
+    Agent->>Store: get_history(session_key, ttl=900s)
+    Store-->>Agent: Atomic list[ModelMessage] (<=3 user turns, thought_signature intact)
+    Agent->>Tool: search_ledger(timeframe="last_90_days", tx_type="expense", search_terms=["cuota auto", "prendario"])
+    Tool->>DB: Metadata SQL (family_id, UTC bounds, type='expense')
+    DB-->>Tool: Encrypted Transaction + ScheduledBill rows
+    Tool->>Tool: Fernet decrypt + dedupe paid_transaction_id + Snowball/RapidFuzz
+    alt 0 lexical matches (e.g. stored as "Plan Rombo")
+        Tool-->>Agent: ModelRetry(distinct_concepts_in_window)
+        Agent->>Tool: search_ledger(timeframe="last_90_days", exact_concepts=["Plan Rombo"])
+    end
+    Tool-->>Agent: LedgerQueryEnvelope (Decimal totals_by_currency + monthly breakdown)
+    Agent->>Store: upsert_history(ModelMessagesTypeAdapter JSONB)
+    Agent-->>Orch: Grounded bilingual answer
+    Orch-->>User: Exact 3-month car-installment total & breakdown
+```
+
+- **Container Trust-Store & Legacy Fallback Hardening:**
+  - Ensures OS `ca-certificates` in Podman/Docker builds (`Dockerfile`) for `pydantic-ai-slim`'s `httpx2` TLS verification and pins `pydantic-ai-slim[google,openai,groq]`, `rapidfuzz`, and `snowballstemmer` in `requirements.in`.
+  - Repairs `DatasetRouter` (`tx_type="expense"` default), disables unfiltered grand-total parity rejection in `QuerySynthesizer.verify_response_parity()` when concept/entity filters are present, and expands Spanish markers in `src/templates/common.py` and `src/api/routes/telegram.py`.

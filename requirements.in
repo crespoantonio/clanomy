@@ -13,3 +13,6 @@ python-dateutil>=2.9.0
 uvicorn[standard]>=0.30.0
 tzdata>=2024.1
 timezonefinder>=6.5.0
+pydantic-ai-slim[google,openai,groq]>=2.77.0
+rapidfuzz>=3.9.0
+snowballstemmer>=2.2.0

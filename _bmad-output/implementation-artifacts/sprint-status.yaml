@@ -35,7 +35,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-05-09
-last_updated: 2026-09-30 15:40:00
+last_updated: 2026-12-01 15:14:00
 project: Clanomy
 tracking_system: file-system
 story_location: { implementation_artifacts }
@@ -214,3 +214,12 @@ development_status:
   26-3-context-budgeting-regression-tests: done
   26-4-agent-fallback-circuit-breaker-and-error-envelope: done
   epic-26-retrospective: optional
+
+
+  epic-27: in-progress
+  27-1-dependencies-podman-tls-readiness-agent-session-sqlmodel-and-migration-0014: review
+  27-2-bilingual-encrypted-ledger-query-dsl-settled-bill-deduplication-and-two-step-self-correction: ready-for-dev
+  27-3-pydanticai-multi-provider-agentservice-refactor-and-atomic-process-history: ready-for-dev
+  27-4-aiorchestrator-primary-agent-routing-inversion-parity-gate-repair-and-spanish-hardening: ready-for-dev
+  27-5-end-to-end-bilingual-concept-query-golden-regression-suite-and-multi-turn-tests: ready-for-dev
+  epic-27-retrospective: optional

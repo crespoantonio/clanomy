@@ -1,8 +1,10 @@
-from typing import List, Optional, Literal
+from typing import Any, List, Optional, Literal
 from uuid import UUID, uuid4
 from datetime import datetime, timezone
 from sqlmodel import SQLModel, Field, Relationship
+import sqlalchemy as sa
 from sqlalchemy import BigInteger
+from sqlalchemy.dialects import postgresql
 
 class Family(SQLModel, table=True):
     """
@@ -162,4 +164,27 @@ class ProcessedWebhook(SQLModel, table=True):
     event_id: str = Field(primary_key=True, max_length=100)
     event_type: str = Field(index=True, max_length=100)
     received_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
+
+
+class AgentSession(SQLModel, table=True):
+    """
+    Persistent multi-turn conversational memory for AgentService.
+    Protected by PostgreSQL Row-Level Security (RLS) and 15-minute TTL decay.
+    """
+    __tablename__ = "agent_session"
+
+    session_key: str = Field(primary_key=True, max_length=120)
+    family_id: Optional[UUID] = Field(default=None, index=True, nullable=True)
+    user_id: UUID = Field(index=True)
+    messages_json: Any = Field(
+        default_factory=list,
+        sa_column=sa.Column(
+            sa.JSON().with_variant(postgresql.JSONB(), "postgresql"),
+            nullable=False,
+        ),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=sa.Column(sa.DateTime(timezone=True), nullable=False, index=True),
+    )
 

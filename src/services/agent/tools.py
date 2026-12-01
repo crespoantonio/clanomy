@@ -328,12 +328,18 @@ CLANOMY_TOOLS_DECLARATIONS = [
 
 class AgentContext(BaseModel):
     user_id: UUID
-    family_id: UUID
+    family_id: Optional[UUID] = None
     user_name: Optional[str] = "You"
     family_name: Optional[str] = "Family"
     default_currency: str = "USD"
     timezone_name: str = "America/Argentina/Buenos_Aires"
     is_spanish: bool = False
+    query_service: Optional[Any] = Field(default=None, exclude=True)
+
+    @property
+    def effective_family_id(self) -> UUID:
+        """Resolve effective tenant ID, falling back to user_id for solo/dry-run invocations."""
+        return self.family_id or self.user_id
 
 
 def _resolve_ledger_window(
@@ -423,7 +429,7 @@ async def execute_search_ledger(
 
     transactions = await _maybe_await(
         qs._fetch_and_decrypt_transactions(
-            context.family_id,
+            context.effective_family_id,
             start_utc,
             end_utc,
             None,
@@ -454,7 +460,7 @@ async def execute_search_ledger(
 
         bills = await _maybe_await(
             qs._fetch_and_decrypt_scheduled_bills(
-                context.family_id, start_utc, end_utc, bill_status
+                context.effective_family_id, start_utc, end_utc, bill_status
             )
         )
         bills = list(bills)[:remaining_budget]
@@ -681,7 +687,7 @@ async def execute_agent_tool(
             is_personal = params.scope == "personal"
 
             all_txs = await _maybe_await(qs._fetch_and_decrypt_transactions(
-                context.family_id, None, None, None, None, None
+                context.effective_family_id, None, None, None, None, None
             ))
             if is_personal:
                 all_txs = [t for t in all_txs if t.user_id == context.user_id]
@@ -729,7 +735,7 @@ async def execute_agent_tool(
             start_t, end_t = qs._resolve_date_range(tf, None, None, ref_time, tz_name=context.timezone_name)
 
             all_txs = await _maybe_await(qs._fetch_and_decrypt_transactions(
-                context.family_id, start_t, end_t, params.category, None, None
+                context.effective_family_id, start_t, end_t, params.category, None, None
             ))
             if is_personal:
                 all_txs = [t for t in all_txs if t.user_id == context.user_id]
@@ -767,7 +773,7 @@ async def execute_agent_tool(
 
             status_filter = None if params.status == "all" else params.status
             bills = await _maybe_await(qs._fetch_and_decrypt_scheduled_bills(
-                context.family_id, start_t, end_t, status_filter
+                context.effective_family_id, start_t, end_t, status_filter
             ))
 
             bills_data = [
@@ -805,7 +811,7 @@ async def execute_agent_tool(
             overall_end = trailing[-1][3]
 
             all_txs = await _maybe_await(qs._fetch_and_decrypt_transactions(
-                context.family_id, overall_start, overall_end, None, None, None
+                context.effective_family_id, overall_start, overall_end, None, None, None
             ))
             if params.scope == "personal":
                 all_txs = [t for t in all_txs if t.user_id == context.user_id]

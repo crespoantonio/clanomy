@@ -84,3 +84,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/27-2-bilingual-encrypted-ledger-query-dsl-settled-bill-deduplication-and-two-step-self-correction.md`
   summary: Sanitize decrypted concept strings via _sanitize_concept_for_prompt before returning them in search_ledger payloads.
   evidence: Verified in src/services/agent/tools.py; distinct_concepts_in_window and exemplars currently include raw concept strings.
+- source_spec: `_bmad-output/implementation-artifacts/27-3-pydanticai-multi-provider-agentservice-refactor-and-atomic-process-history.md`
+  summary: Guard _extract_tools_used against malformed ToolCallPart JSON args and capture RetryPromptPart telemetry.
+  evidence: Verified in src/services/agent/service.py; part.args_as_dict() is called without try/except and RetryPromptPart is not recorded in tools_used.

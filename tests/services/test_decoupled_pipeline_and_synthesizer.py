@@ -127,3 +127,51 @@ async def test_agentic_tool_query_bills_sync_function_compatibility():
         assert res["status"] == "success"
         assert res["count"] == 1
         assert res["total_pending_primary"] == 37000.0
+
+
+def test_synthesizer_parity_gate_bypasses_when_concept_hints_present():
+    """AC 27.4.4: verify_response_parity() bypasses grand-total rejection when ast.filters.concept_hints is non-empty."""
+    synthesizer = QuerySynthesizer(provider=MagicMock())
+    ast = NormalizedQueryAST(
+        raw_query="cuanto pague de cuotas de auto?",
+        temporal=TemporalScope(timeframe="last_90_days", is_historical=True, is_projected=False),
+        filters=EntityFilters(domains=["expenses"], concept_hints=["cuota auto"]),
+        operation=QueryOperation(op="sum"),
+    )
+    metrics = {"ARS": AggregatedFinancialMetrics(currency="ARS", total_amount=Decimal("500000.00"), count=3)}
+    assert synthesizer.verify_response_parity("Pagaste en cuotas de auto.", metrics, ast=ast) is True
+    assert synthesizer.verify_response_parity("   ", metrics, ast=ast) is False
+    ast_blank_hint = NormalizedQueryAST(
+        raw_query="cuanto pague?",
+        temporal=TemporalScope(timeframe="last_90_days", is_historical=True, is_projected=False),
+        filters=EntityFilters(domains=["expenses"], concept_hints=["", "   "]),
+        operation=QueryOperation(op="sum"),
+    )
+    assert synthesizer.verify_response_parity("Pagaste en cuotas de auto.", metrics, ast=ast_blank_hint) is False
+    assert synthesizer.verify_response_parity("Pagaste en cuotas de auto.", metrics) is False
+
+
+@pytest.mark.asyncio
+async def test_synthesizer_forwards_ast_concept_hints_to_parity_gate():
+    """QuerySynthesizer.synthesize(..., ast=ast) forwards ast.filters.concept_hints to verify_response_parity."""
+    mock_llm = MagicMock()
+    mock_llm.complete = AsyncMock(return_value="Pagaste en cuotas de auto durante los últimos 3 meses.")
+    synthesizer = QuerySynthesizer(provider=mock_llm)
+
+    ast = NormalizedQueryAST(
+        raw_query="cuanto pague de cuotas de auto?",
+        temporal=TemporalScope(timeframe="last_90_days", is_historical=True, is_projected=False),
+        filters=EntityFilters(domains=["expenses"], concept_hints=["cuota auto"]),
+        operation=QueryOperation(op="sum"),
+    )
+    bill = DecryptedScheduledBill(
+        id=uuid4(), family_id=uuid4(), user_id=uuid4(), user_name="Tony", user_handle="@tony",
+        amount=716946.16, currency="ARS", concept="Cuota auto", category="Rent/Bills",
+        due_date=datetime(2026, 12, 10, 0, 0, 0, tzinfo=timezone.utc), status="paid",
+        created_at=datetime.now(timezone.utc),
+    )
+    routed = RoutedDataset(transactions=[], scheduled_bills=[bill], domain="expenses", is_historical=True, is_projected=False)
+    metrics = {"ARS": AggregatedFinancialMetrics(currency="ARS", total_amount=Decimal("716946.16"), count=1)}
+
+    resp = await synthesizer.synthesize("cuanto pague de cuotas de auto?", ast, routed, metrics, is_spanish=True)
+    assert resp == "Pagaste en cuotas de auto durante los últimos 3 meses."

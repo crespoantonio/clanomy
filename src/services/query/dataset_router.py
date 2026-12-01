@@ -11,7 +11,8 @@ from src.core.encryption import EncryptionService
 from src.services.query.models import (
     DecryptedTransaction,
     DecryptedScheduledBill,
-    NormalizedQueryAST
+    NormalizedQueryAST,
+    resolve_category_alias,
 )
 from src.services.query.service import _parse_amount_string
 
@@ -163,12 +164,21 @@ class DatasetRouter:
 
             # 4. Default: Expenses / Spending
             else:
-                cat = ast.filters.category_hints[0] if ast.filters.category_hints else None
+                raw_cat = ast.filters.category_hints[0] if ast.filters.category_hints else None
+                cat = resolve_category_alias(raw_cat) if raw_cat else None
                 transactions = self._fetch_transactions(
                     session, family_id, user_map, start_time, end_time,
                     category=cat,
+                    tx_type="expense",
                     concept_hints=ast.filters.concept_hints
                 )
+
+        if transactions and bills:
+            tx_ids = {t.id for t in transactions}
+            bills = [
+                b for b in bills
+                if not (b.status == "paid" and b.paid_transaction_id and b.paid_transaction_id in tx_ids)
+            ]
 
         return RoutedDataset(
             transactions=transactions,

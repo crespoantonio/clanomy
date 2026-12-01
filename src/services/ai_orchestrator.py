@@ -511,21 +511,26 @@ class AIOrchestrator:
         user_uuid: UUID,
         family_id: Optional[UUID] = None,
         family_currency: Optional[str] = None,
-        is_spanish: Optional[bool] = None
+        is_spanish: Optional[bool] = None,
+        tz_name: Optional[str] = None,
+        user_name: Optional[str] = None,
     ) -> str:
         """
         Routes conversational queries to AgentService for LLM tool calling.
         """
         from src.services.agent.service import AgentService
-        user_name = "You"
+        from src.services.agent.session_store import get_agent_session_store
+        resolved_user_name = user_name or "You"
         family_name = "Family"
-        try:
-            user_info = await asyncio.to_thread(self._get_user_info, user_uuid)
-            user_name = user_info.get("display_name") or "You"
-            if not family_id:
-                family_id = user_info.get("family_id")
-        except Exception:
-            pass
+        if not user_name or not family_id:
+            try:
+                user_info = await asyncio.to_thread(self._get_user_info, user_uuid)
+                if not user_name:
+                    resolved_user_name = user_info.get("display_name") or "You"
+                if not family_id:
+                    family_id = user_info.get("family_id")
+            except Exception:
+                pass
 
         if family_id:
             try:
@@ -535,17 +540,90 @@ class AIOrchestrator:
             except Exception:
                 pass
 
-        agent_svc = AgentService()
+        agent_svc = AgentService(session_store=get_agent_session_store())
         result = await agent_svc.run(
             text=text,
             user_id=user_uuid,
             family_id=family_id,
-            user_name=user_name,
+            user_name=resolved_user_name,
             family_name=family_name,
             default_currency=family_currency or settings.DEFAULT_CURRENCY,
-            is_spanish=is_spanish
+            timezone_name=tz_name,
+            is_spanish=is_spanish,
         )
         return result.get("response", "")
+
+    async def _route_query_with_fallback(
+        self,
+        *,
+        raw_text: str,
+        raw_lower: str,
+        text: str,
+        user_uuid: UUID,
+        family_id: Optional[UUID],
+        family_currency: Optional[str],
+        active_tz: str,
+        is_spanish: bool,
+        user_name: str,
+        chat_id: Optional[int],
+        message_id: Optional[int],
+        reject_log_expense: bool = False,
+    ) -> Optional[str]:
+        """
+        Routes a natural-language query with AgentService first (when ENABLE_AGENTIC_CORE=True),
+        falling back to DecoupledQueryPipeline and finally legacy QueryService on unhandled exceptions.
+        """
+        from src.services.query.pipeline import DecoupledQueryPipeline
+
+        response_text: Optional[str] = None
+        if getattr(settings, "ENABLE_AGENTIC_CORE", False):
+            try:
+                response_text = await self._run_agentic_query(
+                    text=raw_text,
+                    user_uuid=user_uuid,
+                    family_id=family_id,
+                    family_currency=family_currency,
+                    is_spanish=is_spanish,
+                    tz_name=active_tz,
+                    user_name=user_name,
+                )
+                if not response_text or not response_text.strip():
+                    response_text = None
+            except Exception as agent_err:
+                logger.warning(f"Agentic core query failed, falling back to DecoupledQueryPipeline: {agent_err}")
+
+        if response_text is None:
+            try:
+                query_pipeline = DecoupledQueryPipeline()
+                response_text = await query_pipeline.execute(
+                    text=raw_text,
+                    family_id=family_id,
+                    user_id=user_uuid,
+                    user_name=user_name,
+                    default_currency=family_currency or settings.DEFAULT_CURRENCY,
+                    tz_name=active_tz,
+                    reference_time=datetime.now(timezone.utc),
+                    is_spanish=is_spanish,
+                )
+            except Exception as pipe_err:
+                logger.warning(f"DecoupledQueryPipeline failed, falling back to legacy QueryService: {pipe_err}")
+                query_service = QueryService()
+                parsed_query = await query_service.parse_intent(text)
+                if reject_log_expense and parsed_query.intent == "log_expense":
+                    return format_extraction_error_message(is_spanish=is_spanish)
+                return await self._execute_parsed_query(parsed_query, raw_text, user_uuid, chat_id, message_id)
+
+        if family_id and response_text is not None:
+            status_kws = ("como venimos", "cómo venimos", "como vamos", "cómo vamos", "how are we doing", "status", "estado", "this month", "este mes")
+            if any(k in raw_lower for k in status_kws):
+                try:
+                    overdue_block = await asyncio.to_thread(self._get_overdue_bills_reminder, family_id, is_spanish, datetime.now(timezone.utc))
+                    if overdue_block and "Recordatorio de Vencimientos" not in response_text:
+                        response_text += f"\n\n{overdue_block}"
+                except Exception as rem_err:
+                    logger.warning(f"Overdue bills reminder failed: {rem_err}")
+
+        return response_text
 
     async def orchestrate(
         self,
@@ -824,7 +902,6 @@ class AIOrchestrator:
                             )
                             response_text = await asyncio.to_thread(self._handle_transaction_correction, user_uuid, parsed_query, _is_spanish(raw_text))
                         elif unified.action == "query":
-                            from src.services.query.pipeline import DecoupledQueryPipeline
                             user_name = "You"
                             try:
                                 u_info = await asyncio.to_thread(self._get_user_info, user_uuid)
@@ -832,51 +909,23 @@ class AIOrchestrator:
                             except Exception:
                                 pass
 
-                            try:
-                                query_pipeline = DecoupledQueryPipeline()
-                                response_text = await query_pipeline.execute(
-                                    text=raw_text,
-                                    family_id=family_id,
-                                    user_id=user_uuid,
-                                    user_name=user_name,
-                                    default_currency=family_currency or settings.DEFAULT_CURRENCY,
-                                    tz_name=active_tz,
-                                    reference_time=datetime.now(timezone.utc),
-                                    is_spanish=_is_spanish(raw_text)
-                                )
-                                if family_id:
-                                    is_es = _is_spanish(raw_text)
-                                    status_kws = ("como venimos", "cómo venimos", "como vamos", "cómo vamos", "how are we doing", "status", "estado", "this month", "este mes")
-                                    if any(k in raw_lower for k in status_kws):
-                                        overdue_block = await asyncio.to_thread(self._get_overdue_bills_reminder, family_id, is_es, datetime.now(timezone.utc))
-                                        if overdue_block and "Recordatorio de Vencimientos" not in response_text:
-                                            response_text += f"\n\n{overdue_block}"
-                            except Exception as pipe_err:
-                                logger.warning(f"DecoupledQueryPipeline failed: {pipe_err}")
-                                if getattr(settings, "ENABLE_AGENTIC_CORE", False):
-                                    try:
-                                        response_text = await self._run_agentic_query(
-                                            text=raw_text,
-                                            user_uuid=user_uuid,
-                                            family_id=family_id,
-                                            family_currency=family_currency,
-                                            is_spanish=_is_spanish(raw_text)
-                                        )
-                                    except Exception as agent_err:
-                                        logger.warning(f"Agentic core query failed, falling back to legacy QueryService: {agent_err}")
-                                        query_service = QueryService()
-                                        parsed_query = await query_service.parse_intent(text)
-                                        res = await self._execute_parsed_query(parsed_query, raw_text, user_uuid, chat_id, message_id)
-                                        if res is None:
-                                            return {"status": "ok"}
-                                        response_text = res
-                                else:
-                                    query_service = QueryService()
-                                    parsed_query = await query_service.parse_intent(text)
-                                    res = await self._execute_parsed_query(parsed_query, raw_text, user_uuid, chat_id, message_id)
-                                    if res is None:
-                                        return {"status": "ok"}
-                                    response_text = res
+                            res = await self._route_query_with_fallback(
+                                raw_text=raw_text,
+                                raw_lower=raw_lower,
+                                text=text,
+                                user_uuid=user_uuid,
+                                family_id=family_id,
+                                family_currency=family_currency,
+                                active_tz=active_tz,
+                                is_spanish=_is_spanish(raw_text),
+                                user_name=user_name,
+                                chat_id=chat_id,
+                                message_id=message_id,
+                                reject_log_expense=False,
+                            )
+                            if res is None:
+                                return {"status": "ok"}
+                            response_text = res
                         else:
                             # action == "log_transaction"
                             if not dry_run and send_telegram and chat_id and family_id:
@@ -1047,7 +1096,8 @@ class AIOrchestrator:
 
                             elif unified.amount is None:
                                 is_spanish = _is_spanish(raw_text)
-                                is_payment_claim = bool(re.search(r'\b(?:pagu[eé]|paid|abon[eé]|liquid[eé]|cancel[eé]|pay)\b', raw_lower))
+                                is_interrogative = "?" in raw_lower or bool(re.search(r'\b(?:cu[aá]nto|how\s+much)\b', raw_lower))
+                                is_payment_claim = not is_interrogative and bool(re.search(r'\b(?:pagu[eé]|paid|abon[eé]|liquid[eé]|cancel[eé]|pay)\b', raw_lower))
                                 if is_payment_claim:
                                     settle_res = await asyncio.to_thread(
                                         self._settle_bill_without_amount,
@@ -1062,57 +1112,30 @@ class AIOrchestrator:
                                         concept_hint = re.sub(r'\b(?:pagu[eé]|paid|abon[eé]|liquid[eé]|cancel[eé]|pay|la|el|los|las|the|de|del|por|for|mi|my)\b', '', raw_text, flags=re.IGNORECASE).strip()
                                         response_text = format_unmatched_bill_claim(concept_hint or raw_text, is_spanish=is_spanish)
                                 else:
-                                    from src.services.query.pipeline import DecoupledQueryPipeline
+                                    user_name = "You"
                                     try:
-                                        query_pipeline = DecoupledQueryPipeline()
-                                        response_text = await query_pipeline.execute(
-                                            text=raw_text,
-                                            family_id=family_id,
-                                            user_id=user_uuid,
-                                            user_name="You",
-                                            default_currency=family_currency or settings.DEFAULT_CURRENCY,
-                                            tz_name=active_tz,
-                                            reference_time=datetime.now(timezone.utc),
-                                            is_spanish=is_spanish
-                                        )
-                                        if family_id:
-                                            status_kws = ("como venimos", "cómo venimos", "como vamos", "cómo vamos", "how are we doing", "status", "estado", "this month", "este mes")
-                                            if any(k in raw_lower for k in status_kws):
-                                                overdue_block = await asyncio.to_thread(self._get_overdue_bills_reminder, family_id, is_spanish, datetime.now(timezone.utc))
-                                                if overdue_block and "Recordatorio de Vencimientos" not in response_text:
-                                                    response_text += f"\n\n{overdue_block}"
-                                    except Exception as pipe_err:
-                                        logger.warning(f"DecoupledQueryPipeline failed: {pipe_err}")
-                                        if getattr(settings, "ENABLE_AGENTIC_CORE", False):
-                                            try:
-                                                response_text = await self._run_agentic_query(
-                                                    text=raw_text,
-                                                    user_uuid=user_uuid,
-                                                    family_id=family_id,
-                                                    family_currency=family_currency,
-                                                    is_spanish=is_spanish
-                                                )
-                                            except Exception as agent_err:
-                                                logger.warning(f"Agentic core query in amount-none failed, falling back: {agent_err}")
-                                                query_service = QueryService()
-                                                parsed_query = await query_service.parse_intent(text)
-                                                if parsed_query.intent != "log_expense":
-                                                    res = await self._execute_parsed_query(parsed_query, raw_text, user_uuid, chat_id, message_id)
-                                                    if res is None:
-                                                        return {"status": "ok"}
-                                                    response_text = res
-                                                else:
-                                                    response_text = format_extraction_error_message(is_spanish=is_spanish)
-                                        else:
-                                            query_service = QueryService()
-                                            parsed_query = await query_service.parse_intent(text)
-                                            if parsed_query.intent != "log_expense":
-                                                res = await self._execute_parsed_query(parsed_query, raw_text, user_uuid, chat_id, message_id)
-                                                if res is None:
-                                                    return {"status": "ok"}
-                                                response_text = res
-                                            else:
-                                                response_text = format_extraction_error_message(is_spanish=is_spanish)
+                                        u_info = await asyncio.to_thread(self._get_user_info, user_uuid)
+                                        user_name = u_info.get("display_name") or "You"
+                                    except Exception:
+                                        pass
+
+                                    res = await self._route_query_with_fallback(
+                                        raw_text=raw_text,
+                                        raw_lower=raw_lower,
+                                        text=text,
+                                        user_uuid=user_uuid,
+                                        family_id=family_id,
+                                        family_currency=family_currency,
+                                        active_tz=active_tz,
+                                        is_spanish=is_spanish,
+                                        user_name=user_name,
+                                        chat_id=chat_id,
+                                        message_id=message_id,
+                                        reject_log_expense=True,
+                                    )
+                                    if res is None:
+                                        return {"status": "ok"}
+                                    response_text = res
                             else:
                                 transaction_time = override_tx_time if override_tx_time is not None else unified.to_datetime()
                                 tx_amount = unified.amount

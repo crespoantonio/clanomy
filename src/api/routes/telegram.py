@@ -160,13 +160,21 @@ def _is_query_or_command(text: Optional[str]) -> bool:
         return True
     if "confirm delete" in t or "delete account" in t or "confirm leave" in t or "confirmar salir" in t:
         return True
-    if t.startswith(("export", "notion", "invite", "create family", "leave family", "remove member", "family info", "my family", "upgrade", "tier", "tiers", "plan", "plans", "pricing")):
+    if t.startswith(("export", "exportar", "notion", "invite", "invitar", "create family", "crear familia", "leave family", "salir de la familia", "remove member", "family info", "my family", "mi familia", "upgrade", "tier", "tiers", "plan", "plans", "pricing")):
         return True
-    if t.startswith(("how", "what", "show", "tell", "list", "summary", "breakdown", "report", "chart", "compare")):
+    if t.startswith("¿"):
         return True
-    if "how much" in t or "spending summary" in t or "cash flow" in t or "net balance" in t:
+    if re.match(
+        r'^(?:how|what|show|tell|list|summary|breakdown|report|chart|compare|'
+        r'cu[aá]nto|cu[aá]ntos|c[oó]mo|qu[eé]|cu[aá]l|cu[aá]les|'
+        r'me\s+pod[eé]s|pod[eé]s|puedes|decime|dime|mostrame|mu[eé]strame|muestrame|'
+        r'resumen|reporte|estado|balance|flujo)\b',
+        t,
+    ):
         return True
-    if "undo" in t or "change" in t or "delete last" in t or "remove last" in t:
+    if "how much" in t or "cuanto pague" in t or "cuánto pagué" in t or "cuanto gaste" in t or "cuánto gasté" in t or "spending summary" in t or "resumen de gastos" in t or "cash flow" in t or "flujo de caja" in t or "net balance" in t or "saldo neto" in t:
+        return True
+    if "undo" in t or "deshacer" in t or "change" in t or "delete last" in t or "remove last" in t:
         return True
     return False
 

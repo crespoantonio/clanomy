@@ -187,14 +187,25 @@ class QuerySynthesizer:
     def verify_response_parity(
         self,
         response_text: str,
-        metrics_by_currency: Dict[str, AggregatedFinancialMetrics]
+        metrics_by_currency: Dict[str, AggregatedFinancialMetrics],
+        ast: Optional[NormalizedQueryAST] = None,
     ) -> bool:
         """
         AI Verification Gate:
         Verifies that totals from the math engine appear in the synthesized response.
         """
-        if not response_text:
+        if not response_text or not response_text.strip():
             return False
+
+        # Bypass unfiltered grand-total rejection when concept_hints narrowed the query
+        raw_hints = (
+            getattr(getattr(ast, "filters", None), "concept_hints", None)
+            or getattr(getattr(ast, "entities", None), "concept_hints", None)
+            or []
+        )
+        concept_hints = [h for h in raw_hints if isinstance(h, str) and h.strip()]
+        if concept_hints:
+            return True
 
         # If 0 records, response shouldn't invent positive amounts
         total_count = sum(m.count for m in metrics_by_currency.values())
@@ -326,7 +337,7 @@ class QuerySynthesizer:
             clean_llm_response = (llm_response or "").strip()
 
             # 3. AI Verification / Parity Gate
-            if self.verify_response_parity(clean_llm_response, metrics_by_currency):
+            if self.verify_response_parity(clean_llm_response, metrics_by_currency, ast=ast):
                 logger.info("[QuerySynthesizer] LLM synthesis verified by parity gate.")
                 return clean_llm_response
             else:

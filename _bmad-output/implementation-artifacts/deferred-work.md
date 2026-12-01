@@ -87,3 +87,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/27-3-pydanticai-multi-provider-agentservice-refactor-and-atomic-process-history.md`
   summary: Guard _extract_tools_used against malformed ToolCallPart JSON args and capture RetryPromptPart telemetry.
   evidence: Verified in src/services/agent/service.py; part.args_as_dict() is called without try/except and RetryPromptPart is not recorded in tools_used.
+- source_spec: `_bmad-output/implementation-artifacts/27-4-aiorchestrator-primary-agent-routing-inversion-parity-gate-repair-and-spanish-hardening.md`
+  summary: Handle resolve_category_alias("other") on expense-only routes in DatasetRouter without mapping to "Other Income".
+  evidence: Verified in src/services/query/dataset_router.py; resolve_category_alias("other") returns "Other Income" while tx_type="expense".
+- source_spec: `_bmad-output/implementation-artifacts/27-4-aiorchestrator-primary-agent-routing-inversion-parity-gate-repair-and-spanish-hardening.md`
+  summary: Support multiple category_hints/concept_hints and concept filtering on ScheduledBill in DatasetRouter.
+  evidence: Verified in src/services/query/dataset_router.py; only index 0 hints are used and _fetch_scheduled_bills does not filter by concept_hints.

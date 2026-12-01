@@ -143,3 +143,81 @@ def test_dataset_router_upcoming_bills(test_setup):
     assert len(dataset.transactions) == 0
     assert len(dataset.scheduled_bills) >= 1
     assert dataset.scheduled_bills[0].concept == "Gas Naturgy"
+
+
+def test_dataset_router_expenses_filters_income_normalizes_category_and_deduplicates_bills(test_setup):
+    """AC 27.4.4: Default expenses route enforces tx_type='expense', normalizes category_hints, and deduplicates paid bills."""
+    family_id, user_id, encryption = test_setup
+    router = DatasetRouter(encryption)
+
+    with Session(engine) as session:
+        # Add an income transaction that must be excluded on default expenses route
+        inc_tx = Transaction(
+            family_id=family_id,
+            user_id=user_id,
+            amount=encryption.encrypt("5000.00 USD"),
+            concept=encryption.encrypt("Salary"),
+            category="Salary",
+            type="income",
+            timestamp=datetime.now(timezone.utc) - timedelta(days=5),
+        )
+        # Add a settlement transaction linked to a paid ScheduledBill
+        settled_tx = Transaction(
+            family_id=family_id,
+            user_id=user_id,
+            amount=encryption.encrypt("95.00 USD"),
+            concept=encryption.encrypt("Seguro Auto"),
+            category="Rent/Bills",
+            type="expense",
+            timestamp=datetime.now(timezone.utc) - timedelta(days=3),
+        )
+        session.add(inc_tx)
+        session.add(settled_tx)
+        session.flush()
+
+        linked_bill = ScheduledBill(
+            family_id=family_id,
+            user_id=user_id,
+            amount=encryption.encrypt("95.00 USD"),
+            concept=encryption.encrypt("Seguro Auto"),
+            category="Rent/Bills",
+            due_date=datetime.now(timezone.utc) - timedelta(days=3),
+            status="paid",
+            paid_transaction_id=settled_tx.id,
+        )
+        session.add(linked_bill)
+        session.commit()
+
+    # 1. Default expenses route with category_hints=["utilities"] -> normalized to "Rent/Bills", excludes income
+    ast_exp = NormalizedQueryAST(
+        raw_query="utilities expenses",
+        temporal=TemporalScope(timeframe="this_month", is_historical=True, is_projected=False),
+        filters=EntityFilters(domains=["expenses"], category_hints=["utilities"]),
+        operation=QueryOperation(op="sum"),
+    )
+    ds_exp = router.route_and_fetch(
+        family_id=family_id,
+        ast=ast_exp,
+        start_time=datetime.now(timezone.utc) - timedelta(days=30),
+        end_time=datetime.now(timezone.utc),
+    )
+    assert all(t.type == "expense" for t in ds_exp.transactions)
+    assert all(t.category == "Rent/Bills" for t in ds_exp.transactions)
+    assert any(t.concept == "Seguro Auto" for t in ds_exp.transactions)
+
+    # 2. Historical bills route deduplicates paid_bill whose paid_transaction_id is already in transactions
+    ast_bills = NormalizedQueryAST(
+        raw_query="paid bills",
+        temporal=TemporalScope(timeframe="this_month", is_historical=True, is_projected=False),
+        filters=EntityFilters(domains=["bills"]),
+        operation=QueryOperation(op="sum"),
+    )
+    ds_bills = router.route_and_fetch(
+        family_id=family_id,
+        ast=ast_bills,
+        start_time=datetime.now(timezone.utc) - timedelta(days=30),
+        end_time=datetime.now(timezone.utc),
+    )
+    seguro_bills = [b for b in ds_bills.scheduled_bills if b.concept == "Seguro Auto"]
+    assert len(seguro_bills) == 0
+    assert any(t.concept == "Seguro Auto" for t in ds_bills.transactions)

@@ -2,6 +2,7 @@
 Common formatting, localization, and error templates for Clanomy.
 """
 import html
+import re
 from typing import Optional, Any
 from datetime import datetime, timezone
 from src.core.config import settings
@@ -83,16 +84,20 @@ def is_spanish_text(text: Optional[str]) -> bool:
         return False
     t = text.lower()
     spanish_markers = [
-        "gastos", "gasto", "gaste", "gasté", "fijos", "vencimiento", "vence", "vencimientos",
+        "gastos", "gasto", "gaste", "gasté", "fijos", "vencimiento", "vto", "vence", "vencimientos",
+        "cuota", "cuotas", "seguro", "patente", "alquiler", "expensas",
         "prestamo", "préstamo", "tarjeta", "pesos", "pago", "cuentas", "facturas", "factura",
         "cambie", "cambié", "dolares", "dólares", "cobre", "cobré", "ingreso", "ingresos",
         "sueldo", "almacen", "almacén", "super", "súper", "verdu", "nafta", "pagué", "pague",
         "aboné", "abone", "liquidé", "liquide", "cancelé", "cancele", "luz", "gas", "agua",
         "como", "cómo", "venimos", "mes", "resumen", "balance", "cuanto", "cuánto",
+        "me podes", "podés", "decime", "ultimos", "últimos",
         "saldo", "ahorro", "ahorros", "guardar", "deshacer", "borrar",
         " y ", " en ", " de ", "para ", " con ", " por ", " mi ", " mis "
     ]
-    return any(w in t for w in spanish_markers)
+    if any(w in t for w in spanish_markers):
+        return True
+    return "auto insurance" not in t and bool(re.search(r'\b(?:auto|autos)\b', t))
 
 def format_payload_too_long_message(is_spanish: bool) -> str:
     """Warning when transaction payload exceeds processing capacity."""

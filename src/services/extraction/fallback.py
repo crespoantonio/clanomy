@@ -160,6 +160,14 @@ def fallback_regex_classify(text: str, default_currency: Optional[str] = None) -
     if "delete account" in text_lower or "delete my account" in text_lower or "borrar cuenta" in text_lower or "borrar mi cuenta" in text_lower or "eliminar cuenta" in text_lower or "eliminar mi cuenta" in text_lower or "confirm delete" in text_lower or "create family" in text_lower or "family info" in text_lower or "my family" in text_lower or "invite" in text_lower or "leave family" in text_lower or "confirm leave" in text_lower or "confirmar salir" in text_lower or "remove member" in text_lower:
         return UnifiedResult(action="query")
 
+    # Explicit interrogative cost/spending questions must always classify as query,
+    # even when past-tense verbs like "pague"/"paid" appear.
+    if re.search(
+        r'\b(?:cu[aá]nto\s+(?:pagu[eé]|pagamos|gast[eé]|gastamos|compr[eé]|compramos)|me\s+p(?:od[eé]s|uedes)\s+decir\s+cu[aá]nto|how\s+much\s+(?:did|have)\s+(?:i|we)\s+(?:pay|paid|spend|spent))\b',
+        text_lower,
+    ):
+        return UnifiedResult(action="query")
+
     query_words = ["how much", "what did", "cuánto", "cuanto", "resumen", "summary", "breakdown", "export", "exportar", "balance", "cash flow", "flujo de caja", "familia", "family", "notion", "moneda", "currency"]
     if any(w in text_lower for w in query_words) and not re.search(r'\b(?:gasté|gaste|compré|compre|pagué|pague|spent|bought|paid)\b', text_lower):
         return UnifiedResult(action="query")

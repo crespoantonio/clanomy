@@ -1,5 +1,8 @@
+import json
 import logging
 import inspect
+from collections import Counter, defaultdict
+from decimal import Decimal
 from typing import Optional, Literal, List, Dict, Any
 from uuid import UUID
 from datetime import datetime, timezone
@@ -7,10 +10,22 @@ from pydantic import BaseModel, Field
 
 from src.core.config import settings
 from src.services.query.service import QueryService
-from src.services.query.models import ParsedQueryIntent, QueryResult, DecryptedTransaction
+from src.services.query.models import (
+    ParsedQueryIntent,
+    QueryResult,
+    DecryptedTransaction,
+    DecryptedScheduledBill,
+    resolve_category_alias,
+)
 from src.services.query.aggregator import aggregate_transactions
+from src.services.query.concept_matcher import ConceptMatcher, normalize_exact_concept
+from src.services.query.date_resolver import _get_zone_info, _parse_flexible_date
 
 logger = logging.getLogger(__name__)
+
+MAX_DECRYPTED_RECORDS = 2000
+MAX_TOOL_EXEMPLARS = 10
+MAX_DISTINCT_VOCABULARY = 80
 
 
 async def _maybe_await(val: Any) -> Any:
@@ -79,6 +94,53 @@ class QueryHistoryParams(BaseModel):
     scope: Literal["family", "personal"] = Field(
         default="family",
         description="Scope of the comparison."
+    )
+
+
+class QueryLedgerParams(BaseModel):
+    start_date: Optional[str] = Field(
+        default=None,
+        description="Inclusive start date (YYYY-MM-DD) in household timezone."
+    )
+    end_date: Optional[str] = Field(
+        default=None,
+        description="Inclusive end date (YYYY-MM-DD) in household timezone."
+    )
+    timeframe: Optional[str] = Field(
+        default="last_90_days",
+        description="Named fallback window when explicit start_date/end_date are omitted."
+    )
+    tx_type: Literal["expense", "income", "all"] = Field(
+        default="expense",
+        description="Transaction polarity filter. Defaults to 'expense' so Salary and Exchange inflows never pollute spending totals."
+    )
+    exclude_exchanges: bool = Field(
+        default=True,
+        description="Excludes Exchange swap legs on default expense queries unless explicitly requested."
+    )
+    categories: Optional[List[str]] = Field(
+        default=None,
+        description="Optional canonical category filters normalized via resolve_category_alias()."
+    )
+    search_terms: Optional[List[str]] = Field(
+        default=None,
+        description="Bilingual concept/merchant search phrases (e.g. ['cuota auto', 'car installment'])."
+    )
+    exact_concepts: Optional[List[str]] = Field(
+        default=None,
+        description="Exact decrypted concept strings selected on Step 2 after inspecting distinct_concepts_in_window."
+    )
+    include_scheduled_bills: Literal["auto", "none", "pending_only", "paid_only", "all"] = Field(
+        default="auto",
+        description="Controls inclusion of ScheduledBill records with settled-bill deduplication."
+    )
+    scope: Literal["family", "personal"] = Field(
+        default="family",
+        description="Household or personal scope."
+    )
+    group_by: Literal["none", "month", "category", "concept"] = Field(
+        default="month",
+        description="Controls deterministic subtotal grouping returned in breakdown_by_group."
     )
 
 
@@ -183,6 +245,79 @@ CLANOMY_TOOLS_DECLARATIONS = [
                 }
             }
         }
+    },
+    {
+        "name": "search_ledger",
+        "description": (
+            "Search and deterministically aggregate decrypted transactions and scheduled bills by concept/merchant "
+            "(bilingual Spanish/English with morphological stemming and fuzzy matching), category, or custom date range. "
+            "Use this whenever the user asks about a specific expense concept, merchant, installment, subscription, "
+            "or custom date range (e.g. 'cuotas del auto', 'Plan Rombo', 'last 90 days', 'between March and May'). "
+            "Omit `categories` when searching by `search_terms` so cross-category items are not dropped prematurely. "
+            "If the tool returns `distinct_concepts_in_window` because no lexical match met threshold, inspect the list "
+            "and re-call `search_ledger` with `exact_concepts=[...]` for any semantic/brand aliases, or report $0 if none match."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "start_date": {
+                    "type": "STRING",
+                    "description": "Optional inclusive start date (YYYY-MM-DD) in household timezone."
+                },
+                "end_date": {
+                    "type": "STRING",
+                    "description": "Optional inclusive end date (YYYY-MM-DD) in household timezone."
+                },
+                "timeframe": {
+                    "type": "STRING",
+                    "enum": [
+                        "today", "yesterday", "this_week", "last_week",
+                        "this_month", "last_month", "last_90_days",
+                        "last_6_months", "this_year", "all_time"
+                    ],
+                    "description": "Named fallback window when start_date/end_date are omitted (defaults to 'last_90_days')."
+                },
+                "tx_type": {
+                    "type": "STRING",
+                    "enum": ["expense", "income", "all"],
+                    "description": "Defaults strictly to 'expense' so Salary and Exchange inflows do not pollute spending totals."
+                },
+                "exclude_exchanges": {
+                    "type": "BOOLEAN",
+                    "description": "Defaults to true to exclude Exchange swap legs on expense queries."
+                },
+                "categories": {
+                    "type": "ARRAY",
+                    "items": {"type": "STRING"},
+                    "description": "Optional canonical category filters. Omit when searching by concept."
+                },
+                "search_terms": {
+                    "type": "ARRAY",
+                    "items": {"type": "STRING"},
+                    "description": "Bilingual concept/merchant search phrases (e.g. ['cuota auto', 'car installment'])."
+                },
+                "exact_concepts": {
+                    "type": "ARRAY",
+                    "items": {"type": "STRING"},
+                    "description": "Exact decrypted concept strings selected on Step 2 from distinct_concepts_in_window."
+                },
+                "include_scheduled_bills": {
+                    "type": "STRING",
+                    "enum": ["auto", "none", "pending_only", "paid_only", "all"],
+                    "description": "Controls inclusion of ScheduledBill records (defaults to 'auto')."
+                },
+                "scope": {
+                    "type": "STRING",
+                    "enum": ["family", "personal"],
+                    "description": "'family' or 'personal'."
+                },
+                "group_by": {
+                    "type": "STRING",
+                    "enum": ["none", "month", "category", "concept"],
+                    "description": "Grouping for deterministic subtotals (defaults to 'month')."
+                }
+            }
+        }
     }
 ]
 
@@ -201,11 +336,336 @@ class AgentContext(BaseModel):
     is_spanish: bool = False
 
 
+def _resolve_ledger_window(
+    params: QueryLedgerParams,
+    qs: QueryService,
+    tz_name: str,
+    ref_time: datetime,
+) -> tuple[Optional[datetime], Optional[datetime]]:
+    """Resolve explicit start_date/end_date in household timezone or fallback timeframe."""
+    tz = _get_zone_info(tz_name, ref_time)
+    ref_local = ref_time.astimezone(tz) if ref_time.tzinfo else ref_time.replace(tzinfo=timezone.utc).astimezone(tz)
+
+    if params.start_date or params.end_date:
+        start_utc: Optional[datetime] = None
+        end_utc: Optional[datetime] = None
+        if params.start_date:
+            fd = _parse_flexible_date(params.start_date, ref_local.year)
+            if not fd:
+                raise ValueError("Invalid calendar date")
+            try:
+                start_utc = datetime(fd[0], fd[1], fd[2], 0, 0, 0, 0, tzinfo=tz).astimezone(timezone.utc)
+            except ValueError as exc:
+                raise ValueError("Invalid calendar date") from exc
+        if params.end_date:
+            fd = _parse_flexible_date(params.end_date, ref_local.year)
+            if not fd:
+                raise ValueError("Invalid calendar date")
+            try:
+                end_utc = datetime(fd[0], fd[1], fd[2], 23, 59, 59, 999999, tzinfo=tz).astimezone(timezone.utc)
+            except ValueError as exc:
+                raise ValueError("Invalid calendar date") from exc
+        if start_utc and not end_utc:
+            end_local = start_utc.astimezone(tz).replace(hour=23, minute=59, second=59, microsecond=999999)
+            end_utc = end_local.astimezone(timezone.utc)
+        elif end_utc and not start_utc:
+            start_local = end_utc.astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+            start_utc = start_local.astimezone(timezone.utc)
+        if start_utc and end_utc and start_utc > end_utc:
+            raise ValueError("start_date must be on or before end_date")
+        return start_utc, end_utc
+
+    tf = params.timeframe or "last_90_days"
+    if tf == "all_time":
+        return None, None
+    return qs._resolve_date_range(tf, None, None, ref_time, tz_name=tz_name)
+
+
+def _format_decimal(value: Decimal) -> str:
+    return str(value.quantize(Decimal("0.01")))
+
+
+def _build_distinct_vocabulary(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Build up to MAX_DISTINCT_VOCABULARY unique concept summaries without raw PII timestamps."""
+    counts: Counter[str] = Counter()
+    categories: Dict[str, str] = {}
+    for rec in records:
+        concept = rec["concept"]
+        counts[concept] += 1
+        if concept not in categories:
+            categories[concept] = rec["category"]
+
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0].lower()))
+    return [
+        {"concept": concept, "count": count, "category": categories[concept]}
+        for concept, count in ranked[:MAX_DISTINCT_VOCABULARY]
+    ]
+
+
+async def execute_search_ledger(
+    params: QueryLedgerParams,
+    context: AgentContext,
+    query_service: Optional[QueryService] = None,
+    raise_on_retry: bool = False,
+    reference_time: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """
+    Execute the bilingual encrypted ledger query DSL (Stages A-D) with
+    settled-bill deduplication, ConceptMatcher, Decimal math, and two-step self-correction.
+    """
+    qs = query_service or QueryService()
+    ref_time = reference_time or datetime.now(timezone.utc)
+    tz = _get_zone_info(context.timezone_name, ref_time)
+
+    # Stage A: Timezone-aware UTC window & SQL metadata pushdown
+    start_utc, end_utc = _resolve_ledger_window(params, qs, context.timezone_name, ref_time)
+    sql_tx_type = None if params.tx_type == "all" else params.tx_type
+
+    transactions = await _maybe_await(
+        qs._fetch_and_decrypt_transactions(
+            context.family_id,
+            start_utc,
+            end_utc,
+            None,
+            None,
+            None,
+            tx_type=sql_tx_type,
+        )
+    )
+    transactions = list(transactions)[:MAX_DECRYPTED_RECORDS]
+    if sql_tx_type is not None:
+        transactions = [t for t in transactions if t.type == sql_tx_type]
+    if params.scope == "personal":
+        transactions = [t for t in transactions if t.user_id == context.user_id]
+
+    bills: List[DecryptedScheduledBill] = []
+    remaining_budget = max(0, MAX_DECRYPTED_RECORDS - len(transactions))
+    if params.include_scheduled_bills != "none" and params.tx_type != "income" and remaining_budget > 0:
+        if params.include_scheduled_bills == "pending_only":
+            bill_status = "pending"
+        elif params.include_scheduled_bills == "paid_only":
+            bill_status = "paid"
+        elif params.include_scheduled_bills == "all":
+            bill_status = "all"
+        else:
+            # "auto": paid bills in historical windows; also pending if window spans future
+            spans_future = end_utc is None or end_utc > ref_time
+            bill_status = "all" if spans_future else "paid"
+
+        bills = await _maybe_await(
+            qs._fetch_and_decrypt_scheduled_bills(
+                context.family_id, start_utc, end_utc, bill_status
+            )
+        )
+        bills = list(bills)[:remaining_budget]
+        if params.scope == "personal":
+            bills = [b for b in bills if b.user_id == context.user_id]
+
+    # Stage B: Settled-bill deduplication & Exchange isolation
+    tx_ids = {t.id for t in transactions}
+    deduped_bills = [
+        b for b in bills
+        if not (b.status == "paid" and b.paid_transaction_id is not None and b.paid_transaction_id in tx_ids)
+    ]
+
+    exchange_requested = (
+        any((c or "").strip().lower() == "exchange" for c in (params.categories or []))
+        or any(
+            any(kw in (s or "").lower() for kw in ("exchange", "cambio", "divisa"))
+            for s in (params.search_terms or [])
+        )
+        or any(
+            any(kw in (s or "").lower() for kw in ("exchange", "cambio", "divisa"))
+            for s in (params.exact_concepts or [])
+        )
+    )
+
+    if params.tx_type == "expense" and params.exclude_exchanges and not exchange_requested:
+        transactions = [t for t in transactions if (t.category or "").strip().lower() != "exchange"]
+        deduped_bills = [b for b in deduped_bills if (b.category or "").strip().lower() != "exchange"]
+
+    # Optional canonical category filter
+    if params.categories:
+        raw_lower = {(c or "").strip().lower() for c in params.categories if c and c.strip()}
+        norm_cats = set()
+        for c in params.categories:
+            if not c or not c.strip():
+                continue
+            resolved = resolve_category_alias(c)
+            if resolved and (resolved != "Other" or c.strip().lower() in ("other", "otros", "otro")):
+                norm_cats.add(resolved)
+        transactions = [
+            t for t in transactions
+            if t.category in norm_cats or (t.category or "").strip().lower() in raw_lower
+        ]
+        deduped_bills = [
+            b for b in deduped_bills
+            if b.category in norm_cats or (b.category or "").strip().lower() in raw_lower
+        ]
+
+    # Unify records into uniform shape
+    all_window_records: List[Dict[str, Any]] = []
+    for t in transactions:
+        dt = t.timestamp if t.timestamp.tzinfo else t.timestamp.replace(tzinfo=timezone.utc)
+        all_window_records.append({
+            "date_dt": dt,
+            "concept": t.concept,
+            "amount": Decimal(str(t.amount)),
+            "currency": (t.currency or context.default_currency or "USD").upper(),
+            "category": t.category,
+            "source": "transaction",
+        })
+    for b in deduped_bills:
+        dt = b.due_date if b.due_date.tzinfo else b.due_date.replace(tzinfo=timezone.utc)
+        all_window_records.append({
+            "date_dt": dt,
+            "concept": b.concept,
+            "amount": Decimal(str(b.amount)),
+            "currency": (b.currency or context.default_currency or "USD").upper(),
+            "category": b.category,
+            "source": "scheduled_bill",
+        })
+
+    distinct_vocab = _build_distinct_vocabulary(all_window_records)
+    window_meta = {
+        "start_utc": start_utc.isoformat() if start_utc else None,
+        "end_utc": end_utc.isoformat() if end_utc else None,
+        "timezone": context.timezone_name,
+    }
+    filters_meta = {
+        "tx_type": params.tx_type,
+        "search_terms": params.search_terms,
+        "exact_concepts": params.exact_concepts,
+        "scope": params.scope,
+    }
+
+    # Stage C: Exact or Bilingual Morphological + RapidFuzz Concept Matching
+    ambiguous_distinct_concepts: List[Dict[str, Any]] = []
+    norm_exact = {normalize_exact_concept(c) for c in (params.exact_concepts or []) if c and c.strip()}
+    if norm_exact:
+        matched_records = [
+            r for r in all_window_records
+            if normalize_exact_concept(r["concept"]) in norm_exact
+        ]
+    elif params.search_terms:
+        matcher = ConceptMatcher()
+        matched_map, ambiguous_map = matcher.match_concepts(
+            params.search_terms,
+            [r["concept"] for r in all_window_records],
+        )
+        matched_records = [r for r in all_window_records if r["concept"] in matched_map]
+
+        ambiguous_counts: Counter[str] = Counter(
+            r["concept"] for r in all_window_records if r["concept"] in ambiguous_map
+        )
+        for concept, res in sorted(ambiguous_map.items(), key=lambda kv: (-kv[1].score, kv[0].lower())):
+            cat = next((r["category"] for r in all_window_records if r["concept"] == concept), "Other")
+            ambiguous_distinct_concepts.append({
+                "concept": concept,
+                "count": ambiguous_counts[concept],
+                "category": cat,
+                "score": res.score,
+            })
+        ambiguous_distinct_concepts = ambiguous_distinct_concepts[:MAX_DISTINCT_VOCABULARY]
+    else:
+        matched_records = all_window_records
+
+    # Stage D: Two-Step Distinct-Vocabulary Self-Correction
+    if params.search_terms and not norm_exact and len(matched_records) == 0 and len(all_window_records) > 0:
+        retry_msg = (
+            f"No lexical matches exceeded confidence threshold for {params.search_terms}. "
+            "Inspect `distinct_concepts_in_window`: if one or more concepts semantically match "
+            "the user's request (e.g., brand/financier aliases), re-call `search_ledger` passing "
+            "`exact_concepts=[...]`; if none match, report $0 / no matching payments."
+        )
+        if raise_on_retry:
+            from pydantic_ai import ModelRetry
+            raise ModelRetry(json.dumps({
+                "message": retry_msg,
+                "distinct_concepts_in_window": distinct_vocab,
+            }))
+        return {
+            "status": "retry_required",
+            "tool": "search_ledger",
+            "window": window_meta,
+            "filters_applied": filters_meta,
+            "retry_prompt": retry_msg,
+            "distinct_concepts_in_window": distinct_vocab,
+            "matched_count": 0,
+            "totals_by_currency": {},
+            "breakdown_by_group": [],
+            "exemplars": [],
+            "exemplars_truncated": False,
+            "ambiguous_distinct_concepts": ambiguous_distinct_concepts,
+        }
+
+    # Deterministic Decimal Aggregation
+    totals_dec: Dict[str, Decimal] = defaultdict(Decimal)
+    group_totals: Dict[str, Dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    group_counts: Counter[str] = Counter()
+
+    for rec in matched_records:
+        curr = rec["currency"]
+        amt = rec["amount"]
+        totals_dec[curr] += amt
+
+        if params.group_by != "none":
+            if params.group_by == "month":
+                gkey = rec["date_dt"].astimezone(tz).strftime("%Y-%m")
+            elif params.group_by == "category":
+                gkey = rec["category"]
+            else:  # "concept"
+                gkey = rec["concept"]
+            group_totals[gkey][curr] += amt
+            group_counts[gkey] += 1
+
+    totals_by_currency = {curr: _format_decimal(amt) for curr, amt in sorted(totals_dec.items())}
+
+    breakdown_by_group: List[Dict[str, Any]] = []
+    if params.group_by != "none":
+        for gkey in sorted(group_totals.keys()):
+            breakdown_by_group.append({
+                "group": gkey,
+                "totals_by_currency": {
+                    curr: _format_decimal(amt) for curr, amt in sorted(group_totals[gkey].items())
+                },
+                "count": group_counts[gkey],
+            })
+
+    sorted_matched = sorted(matched_records, key=lambda r: r["date_dt"], reverse=True)
+    exemplars_truncated = len(sorted_matched) > MAX_TOOL_EXEMPLARS
+    exemplars = [
+        {
+            "date": r["date_dt"].astimezone(tz).strftime("%Y-%m-%d"),
+            "concept": r["concept"],
+            "amount": _format_decimal(r["amount"]),
+            "currency": r["currency"],
+            "category": r["category"],
+            "source": r["source"],
+        }
+        for r in sorted_matched[:MAX_TOOL_EXEMPLARS]
+    ]
+
+    return {
+        "status": "success",
+        "tool": "search_ledger",
+        "window": window_meta,
+        "filters_applied": filters_meta,
+        "matched_count": len(matched_records),
+        "totals_by_currency": totals_by_currency,
+        "breakdown_by_group": breakdown_by_group,
+        "exemplars": exemplars,
+        "exemplars_truncated": exemplars_truncated,
+        "ambiguous_distinct_concepts": ambiguous_distinct_concepts,
+    }
+
+
 async def execute_agent_tool(
     tool_name: str,
     args: Dict[str, Any],
     context: AgentContext,
-    query_service: Optional[QueryService] = None
+    query_service: Optional[QueryService] = None,
+    raise_on_retry: bool = False,
 ) -> Dict[str, Any]:
     """
     Executes a verified tool against Clanomy domain services in-memory,
@@ -381,6 +841,15 @@ async def execute_agent_tool(
                 "primary_currency": effective_curr
             }
 
+        elif tool_name == "search_ledger":
+            params = QueryLedgerParams(**args)
+            return await execute_search_ledger(
+                params=params,
+                context=context,
+                query_service=qs,
+                raise_on_retry=raise_on_retry,
+            )
+
         else:
             return {
                 "status": "error",
@@ -389,11 +858,14 @@ async def execute_agent_tool(
                 "error": {
                     "code": "UNKNOWN_TOOL",
                     "message": f"The tool '{tool_name}' is not recognized.",
-                    "recovery_hint": "Select one of the valid registered tools: query_savings, query_cash_flow, query_bills, query_history."
+                    "recovery_hint": "Select one of the valid registered tools: query_savings, query_cash_flow, query_bills, query_history, search_ledger."
                 }
             }
 
     except Exception as e:
+        from pydantic_ai import ModelRetry
+        if isinstance(e, ModelRetry):
+            raise
         logger.error(f"Error executing agent tool '{tool_name}': {e}", exc_info=True)
         from pydantic import ValidationError
         if isinstance(e, ValidationError):

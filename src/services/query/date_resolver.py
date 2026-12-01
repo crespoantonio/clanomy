@@ -313,6 +313,14 @@ def resolve_date_range(
         start_local = end_local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         return start_local.astimezone(timezone.utc), end_local.astimezone(timezone.utc)
 
+    elif tf_str in ["this_year", "este_ano", "este_año"]:
+        start_local = ref_local.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        if future_inclusive:
+            end_local = ref_local.replace(month=12, day=31, hour=23, minute=59, second=59, microsecond=999999)
+        else:
+            end_local = ref_local.replace(hour=23, minute=59, second=59, microsecond=999999)
+        return start_local.astimezone(timezone.utc), end_local.astimezone(timezone.utc)
+
     elif tf_str in ["custom", "personalizado"] or start_date_str or end_date_str:
         start_time = None
         end_time = None

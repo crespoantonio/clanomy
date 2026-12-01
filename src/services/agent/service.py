@@ -27,6 +27,7 @@ CRITICAL INSTRUCTIONS:
    - If the user asks about spending, incomes, or cash flow for a period (e.g. "este mes", "hoy", "esta semana", "last month"), call `query_cash_flow`.
    - If the user asks about bills, dues, or upcoming payments (e.g. "¿qué vence?", "facturas pendientes"), call `query_bills`.
    - If the user asks for a monthly comparison, 3-month trend, or recent history, call `query_history`.
+   - If the user asks about a specific expense concept, merchant, installment, subscription, or custom date range (e.g. "cuotas del auto", "Plan Rombo", "últimos 90 días", "entre marzo y mayo"), call `search_ledger` with bilingual `search_terms` (and omit `categories` unless explicitly requested). If `search_ledger` returns `distinct_concepts_in_window`, inspect it and re-call `search_ledger(exact_concepts=[...])` for any semantic/brand aliases, or report $0 if none match.
 3. Bilingual Support:
    - Respond in the language used by the user (Spanish or English).
 4. Formatting:

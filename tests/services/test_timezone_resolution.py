@@ -196,3 +196,30 @@ async def test_command_handler_handle_timezone_command(in_memory_db):
     # 5. Invalid timezone name
     res_invalid = await handler.handle_timezone(user, family, "Atlantis/Narnia")
     assert "Unrecognized timezone" in res_invalid
+
+
+def test_this_year_timezone_window():
+    # 2026-06-15 12:00:00 local ART (15:00:00 UTC)
+    ref_utc = datetime(2026, 6, 15, 15, 0, 0, tzinfo=timezone.utc)
+    expected_start = datetime(2026, 1, 1, 3, 0, 0, tzinfo=timezone.utc)
+    expected_end_current = datetime(2026, 6, 16, 2, 59, 59, 999999, tzinfo=timezone.utc)
+    expected_end_future = datetime(2027, 1, 1, 2, 59, 59, 999999, tzinfo=timezone.utc)
+
+    for tf in ("this_year", "este_ano", "este_año"):
+        s_cur, e_cur = resolve_date_range(
+            tf,
+            reference_time=ref_utc,
+            tz_name="America/Argentina/Buenos_Aires",
+            future_inclusive=False,
+        )
+        assert s_cur == expected_start
+        assert e_cur == expected_end_current
+
+        s_fut, e_fut = resolve_date_range(
+            tf,
+            reference_time=ref_utc,
+            tz_name="America/Argentina/Buenos_Aires",
+            future_inclusive=True,
+        )
+        assert s_fut == expected_start
+        assert e_fut == expected_end_future

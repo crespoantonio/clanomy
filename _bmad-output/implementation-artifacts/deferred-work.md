@@ -75,3 +75,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/27-1-dependencies-podman-tls-readiness-agent-session-sqlmodel-and-migration-0014.md`
   summary: Surface or handle DB deletion failures in HybridAgentSessionStore._db_delete_session so failed deletes do not allow stale sessions to reappear on cold read.
   evidence: Verified in src/services/agent/session_store.py:133-142; exceptions are logged and swallowed.
+- source_spec: `_bmad-output/implementation-artifacts/27-2-bilingual-encrypted-ledger-query-dsl-settled-bill-deduplication-and-two-step-self-correction.md`
+  summary: Segregate or net income vs expense amounts when execute_search_ledger is called with tx_type="all".
+  evidence: Verified in src/services/agent/tools.py; currently totals_dec adds positive income and expense amounts together when tx_type="all".
+- source_spec: `_bmad-output/implementation-artifacts/27-2-bilingual-encrypted-ledger-query-dsl-settled-bill-deduplication-and-two-step-self-correction.md`
+  summary: Apply scope="personal" user_id filtering before MAX_DECRYPTED_RECORDS truncation and surface a records_truncated flag when capped.
+  evidence: Verified in src/services/agent/tools.py; truncation currently precedes personal-scope filtering.
+- source_spec: `_bmad-output/implementation-artifacts/27-2-bilingual-encrypted-ledger-query-dsl-settled-bill-deduplication-and-two-step-self-correction.md`
+  summary: Sanitize decrypted concept strings via _sanitize_concept_for_prompt before returning them in search_ledger payloads.
+  evidence: Verified in src/services/agent/tools.py; distinct_concepts_in_window and exemplars currently include raw concept strings.

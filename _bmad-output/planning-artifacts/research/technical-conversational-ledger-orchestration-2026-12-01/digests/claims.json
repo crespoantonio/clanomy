@@ -1,0 +1,158 @@
+{
+  "claims": [
+    {
+      "ref": "[1]",
+      "claim": "langgraph 1.2.24 on PyPI decouples from monolithic langchain into 6 direct core dependencies including langchain-core and langgraph-checkpoint.",
+      "class": "versions",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[2]",
+      "claim": "LangGraph default add_messages append reducer causes unbounded context growth and graph state schema changes can break in-flight checkpoint deserialization.",
+      "class": "patterns",
+      "pub_date": "2026-01",
+      "status": "unverified"
+    },
+    {
+      "ref": "[3]",
+      "claim": "Per-superstep Postgres checkpoint snapshots create DB write amplification and serverless cold-start penalties without external TTL pruning.",
+      "class": "performance",
+      "pub_date": "2026-01",
+      "status": "unverified"
+    },
+    {
+      "ref": "[4]",
+      "claim": "pydantic-ai-slim 2.77.0 on PyPI provides MIT-licensed modular per-provider extras without bundled CLI or Logfire SDKs.",
+      "class": "versions",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[5]",
+      "claim": "PydanticAI converts Pydantic ValidationError and ModelRetry exceptions into bounded structured LLM self-correction turns and translates OpenAI strict schemas.",
+      "class": "patterns",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[6]",
+      "claim": "pydantic-ai-slim uses httpx2 against OS trust stores requiring ca-certificates in minimal containers and forbidding co-installation with full pydantic-ai.",
+      "class": "ecosystem",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[7]",
+      "claim": "openai-agents remains pre-1.0 at 0.26.0 on PyPI and delegates non-OpenAI providers to an optional litellm adapter.",
+      "class": "versions",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[8]",
+      "claim": "OpenAI-format translation via openai-agents and LiteLLM strips Gemini reasoning thought_signature metadata in multi-turn tool calls.",
+      "class": "ecosystem",
+      "pub_date": "2026-06",
+      "status": "verified"
+    },
+    {
+      "ref": "[9]",
+      "claim": "Anthropic engineering guidance shows composable code workflows outperform heavy frameworks unless dynamic multi-step tool loops with structured error feedback are required.",
+      "class": "patterns",
+      "pub_date": "2024-12",
+      "status": "verified"
+    },
+    {
+      "ref": "[10]",
+      "claim": "langgraph-checkpoint-postgres creates 4 Postgres tables and requires psycopg v3 autocommit=True and dict_row pool configuration.",
+      "class": "patterns",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[11]",
+      "claim": "AsyncPostgresSaver behind PgBouncer or Supavisor transaction poolers requires prepare_threshold=None to avoid prepared-statement collisions.",
+      "class": "patterns",
+      "pub_date": "2026-09",
+      "status": "verified"
+    },
+    {
+      "ref": "[12]",
+      "claim": "OSS PostgresSaver lacks an automatic background TTL worker and trim_messages only slices in-memory prompt context without pruning stored checkpoints.",
+      "class": "patterns",
+      "pub_date": "2026-10",
+      "status": "verified"
+    },
+    {
+      "ref": "[13]",
+      "claim": "PydanticAI ModelMessagesTypeAdapter serializes multi-turn histories including provider metadata to JSON while ProcessHistory trims context at atomic turn boundaries.",
+      "class": "patterns",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[14]",
+      "claim": "PydanticAI FallbackModel chains heterogeneous providers and fails over by default on ModelAPIError including HTTP 4xx/5xx ModelHTTPError.",
+      "class": "ecosystem",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[15]",
+      "claim": "Gemini 2.5+ thinking models attach opaque thought_signature blobs to functionCall parts that must be echoed back on subsequent turns.",
+      "class": "landscape",
+      "pub_date": "2026-10",
+      "status": "verified"
+    },
+    {
+      "ref": "[16]",
+      "claim": "Groq llama-3.3-70b-versatile intermittently raises HTTP 400 tool_use_failed on malformed XML tags or parallel tool calls.",
+      "class": "landscape",
+      "pub_date": "2026-10",
+      "status": "verified"
+    },
+    {
+      "ref": "[17]",
+      "claim": "2025 BIRD-SQL Text-to-SQL accuracy peaks around 77-80% EX versus 92.96% human baseline, requiring multi-step agentic self-correction.",
+      "class": "performance",
+      "pub_date": "2025-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[18]",
+      "claim": "Raw Text-to-SQL exposes direct and indirect Prompt-to-SQL injection risks mitigated by server-bound parameterized query tools.",
+      "class": "patterns",
+      "pub_date": "2025-06",
+      "status": "verified"
+    },
+    {
+      "ref": "[19]",
+      "claim": "Fernet random-IV encryption prevents SQL ILIKE/SUM while HMAC blind indexes and AWS beacons support equality-only lookups and leak token frequencies.",
+      "class": "landscape",
+      "pub_date": "2026-10",
+      "status": "verified"
+    },
+    {
+      "ref": "[20]",
+      "claim": "RapidFuzz >=3.0 requires explicit processor normalization and token_set_ratio stopword filtering alongside Snowball Spanish stemming.",
+      "class": "ecosystem",
+      "pub_date": "2026-10",
+      "status": "verified"
+    },
+    {
+      "ref": "[21]",
+      "claim": "LangGraph and PydanticAI are both MIT-licensed ($0 self-hosted), with optional LangSmith ($39/seat/mo Plus) and Logfire ($0 up to 10M spans/mo, $49/mo Team).",
+      "class": "pricing",
+      "pub_date": "2026-11",
+      "status": "verified"
+    },
+    {
+      "ref": "[22]",
+      "claim": "rfernet Rust-bound Fernet decryption benchmarks at ~18.4 us per ~3 KB op (~54k ops/sec), implying ~10-200 ms for 500-10,000 household rows (exact <100B cryptography.fernet ratio unverified).",
+      "class": "performance",
+      "pub_date": "2026-10",
+      "status": "unverified"
+    }
+  ]
+}

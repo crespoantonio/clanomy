@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Technical Research Briefing — Conversational Ledger Orchestration &amp; Encrypted Query Architecture</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --accent-text: #115e59;
+      --verified-bg: #ecfdf5;
+      --verified-fg: #065f46;
+      --verified-bd: #a7f3d0;
+      --medium-bg: #eff6ff;
+      --medium-fg: #1e40af;
+      --medium-bd: #bfdbfe;
+      --unverified-bg: #fffbeb;
+      --unverified-fg: #92400e;
+      --unverified-bd: #f59e0b;
+      --disputed-bg: #fef2f2;
+      --disputed-fg: #991b1b;
+      --disputed-bd: #ef4444;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-alt: #1e293b;
+        --border: #334155;
+        --text: #f1f5f9;
+        --text-muted: #94a3b8;
+        --accent: #2dd4bf;
+        --accent-soft: #134e4a;
+        --accent-text: #99f6e4;
+        --verified-bg: #064e3b;
+        --verified-fg: #a7f3d0;
+        --verified-bd: #059669;
+        --medium-bg: #1e3a8a;
+        --medium-fg: #bfdbfe;
+        --medium-bd: #3b82f6;
+        --unverified-bg: #451a03;
+        --unverified-fg: #fde68a;
+        --unverified-bd: #f59e0b;
+        --disputed-bg: #450a0a;
+        --disputed-fg: #fecaca;
+        --disputed-bd: #ef4444;
+        --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+      font-size: 16px;
+    }
+    .page-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 2.25rem 1.5rem 1.75rem;
+    }
+    .header-inner, .layout {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      margin-bottom: 0.75rem;
+    }
+    h1 {
+      margin: 0 0 0.65rem;
+      font-size: clamp(1.5rem, 2.8vw, 2.15rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .decision-banner {
+      margin: 0.5rem 0 1.1rem;
+      color: var(--text-muted);
+      font-size: 1rem;
+      max-width: 900px;
+    }
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+    .meta-pill {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.25rem 0.65rem;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      gap: 2rem;
+      padding: 2rem 1.5rem 4rem;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .layout {
+        grid-template-columns: 1fr;
+        padding: 1.25rem 1rem 3rem;
+      }
+      nav.toc {
+        position: static !important;
+      }
+    }
+    nav.toc {
+      position: sticky;
+      top: 1.25rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+      box-shadow: var(--shadow);
+      font-size: 0.88rem;
+    }
+    nav.toc h2 {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      margin: 0 0 0.65rem;
+    }
+    nav.toc ol {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.42rem;
+    }
+    nav.toc a {
+      color: var(--text-muted);
+      text-decoration: none;
+      display: block;
+      padding: 0.18rem 0.35rem;
+      border-radius: 4px;
+    }
+    nav.toc a:hover {
+      color: var(--accent);
+      background: var(--surface-alt);
+    }
+    main {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.6rem 1.75rem;
+      box-shadow: var(--shadow);
+    }
+    section.card.exec-summary {
+      border-left: 5px solid var(--accent);
+    }
+    section.card h2 {
+      margin-top: 0;
+      font-size: 1.3rem;
+      letter-spacing: -0.01em;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.55rem;
+    }
+    section.card h3 {
+      font-size: 1.05rem;
+      margin: 1.35rem 0 0.55rem;
+    }
+    p, li {
+      color: var(--text);
+    }
+    ul, ol {
+      padding-left: 1.35rem;
+    }
+    li + li {
+      margin-top: 0.45rem;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--surface-alt);
+      padding: 0.12rem 0.35rem;
+      border-radius: 4px;
+    }
+    a.cite {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 0.86em;
+    }
+    a.cite:hover {
+      text-decoration: underline;
+    }
+    /* Confidence Badges — unverified & disputed deliberately MORE prominent than verified */
+    .badge {
+      display: inline-block;
+      font-size: 0.73rem;
+      line-height: 1.2;
+      padding: 0.16rem 0.48rem;
+      border-radius: 5px;
+      vertical-align: middle;
+      margin-left: 0.25rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .badge-verified {
+      background: var(--verified-bg);
+      color: var(--verified-fg);
+      border: 1px solid var(--verified-bd);
+      font-weight: 500;
+    }
+    .badge-medium {
+      background: var(--medium-bg);
+      color: var(--medium-fg);
+      border: 1px solid var(--medium-bd);
+      font-weight: 600;
+    }
+    .badge-unverified {
+      background: var(--unverified-bg);
+      color: var(--unverified-fg);
+      border: 2px solid var(--unverified-bd);
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.2rem 0.55rem;
+    }
+    .badge-disputed {
+      background: var(--disputed-bg);
+      color: var(--disputed-fg);
+      border: 2px solid var(--disputed-bd);
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.2rem 0.55rem;
+    }
+    .notice {
+      background: var(--surface-alt);
+      border-left: 4px solid var(--unverified-bd);
+      padding: 0.75rem 1rem;
+      border-radius: 6px;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 0.85rem 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.62rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      color: var(--text);
+    }
+    tr:target {
+      background: var(--accent-soft);
+    }
+    details.sources-box summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 1.1rem;
+      padding: 0.35rem 0;
+      color: var(--accent);
+    }
+    .chart-box {
+      margin: 1.1rem 0 0.5rem;
+      padding: 1rem;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    svg text {
+      fill: currentColor;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <header class="page-header">
+    <div class="header-inner">
+      <span class="eyebrow">Technical Research · Select Shape</span>
+      <h1>Conversational Ledger Orchestration &amp; Encrypted Query Architecture</h1>
+      <p class="decision-banner">
+        <strong>Decision served:</strong> Select Clanomy's conversational orchestration framework and zero-knowledge ledger query architecture to resolve historical concept-specific queries (e.g., <em>"¿Cuánto pagué de cuotas de autos los últimos 3 meses?"</em>), multi-turn follow-ups, and multi-provider tool calling without violating Fernet field-level encryption.
+      </p>
+      <div class="meta-strip">
+        <span class="meta-pill"><strong>Created / Updated:</strong> 2026-12-01</span>
+        <span class="meta-pill"><strong>Preset &amp; Depth:</strong> standard (depth 2, 3 parallel researchers)</span>
+        <span class="meta-pill"><strong>Validation:</strong> normal (two-source tie-breakers)</span>
+        <span class="meta-pill"><strong>Claims Ledger:</strong> 19 verified · 3 UNVERIFIED · 0 overturned</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Table of contents">
+      <h2>Contents</h2>
+      <ol>
+        <li><a href="#exec-summary">Executive Summary</a></li>
+        <li><a href="#frame-screen">Requirements &amp; Screen</a></li>
+        <li><a href="#dim-1">D1: Agent Frameworks</a></li>
+        <li><a href="#dim-2">D2: Session &amp; Multi-Provider</a></li>
+        <li><a href="#dim-3">D3: Encrypted Ledger Query</a></li>
+        <li><a href="#dim-4">D4: Cost, Matrix &amp; Verdict</a></li>
+        <li><a href="#cross-insights">Cross-Dimension Insights</a></li>
+        <li><a href="#contrary">Contrary Evidence</a></li>
+        <li><a href="#recommendations">Recommendations</a></li>
+        <li><a href="#open-questions">Open Questions</a></li>
+        <li><a href="#source-appendix">Source Appendix (22)</a></li>
+        <li><a href="#staleness-map">Staleness Map</a></li>
+      </ol>
+    </nav>
+
+    <main>
+      <section id="exec-summary" class="card exec-summary">
+        <h2>Executive Summary</h2>
+        <div class="notice">
+          <strong>Selection Freshness Notice:</strong> Per selection governance, this benchmark reflects library versions, provider protocols, and pricing as of <code>2026-12-01</code>; if acted upon more than two quarters after publication, refresh version and landscape claims first.
+        </div>
+        <p>
+          <strong>Verdict:</strong> Adopt <strong>PydanticAI (<code>pydantic-ai-slim[google,openai,groq]</code> v2.77.0)</strong> <span class="badge badge-verified">verified</span> behind Clanomy's existing <code>AgentService.run()</code> boundary, paired with a <strong>Parameterized Encrypted Ledger Query DSL (<code>search_ledger</code>)</strong> using Python in-memory Fernet decryption, Spanish/English morphological + <code>RapidFuzz</code> matching, and <strong>Two-Step Distinct-Concept Self-Correction</strong>, backed by an <strong>application-owned single-table PostgreSQL (<code>JSONB</code> + 15-min TTL) + in-process LRU session store</strong> (<strong>Weighted Score: 86.5 / 100</strong>, ahead of <strong>Evolved Native <code>AgentService</code> v2 at 82.1 / 100</strong> and <strong>LangGraph v1.2.24 at 69.5 / 100</strong>). Do <strong>not</strong> adopt monolithic <code>langchain</code>, raw LLM Text-to-SQL, or HMAC blind indexes.
+        </p>
+        <ol>
+          <li>
+            <strong>Zero-knowledge encryption rules out SQL query generation—and favors a Two-Step Python Ledger DSL:</strong> Because <code>Transaction</code> and <code>ScheduledBill</code> encrypt <code>concept</code> and <code>amount</code> with randomized-IV Fernet (<code>AES-128-CBC + HMAC-SHA256</code>), PostgreSQL cannot execute <code>ILIKE</code>, <code>pg_trgm</code>, <code>pgvector</code>, or <code>SUM()</code> <a class="cite" href="#src-19">[19]</a> <span class="badge badge-verified">verified</span>. Even on plaintext schemas, frontier Text-to-SQL peaks around ~77–80% accuracy on noisy data <a class="cite" href="#src-17">[17]</a> <span class="badge badge-verified">verified</span> and opens Prompt-to-SQL injection vectors <a class="cite" href="#src-18">[18]</a> <span class="badge badge-verified">verified</span>, while HMAC blind indexes/beacons only support exact equality (<code>=</code>) and leak recurring token frequencies <a class="cite" href="#src-19">[19]</a>. Conversely, SQL metadata narrowing (<code>family_id</code> + date range) followed by microsecond-scale in-memory Fernet decryption <a class="cite" href="#src-22">[22]</a> <span class="badge badge-unverified">unverified &lt;100B ratio</span>, <code>RapidFuzz</code> + Snowball Spanish stemming <a class="cite" href="#src-20">[20]</a> <span class="badge badge-verified">verified</span>, and returning distinct unmatched concepts in-window lets the LLM resolve typos, Spanish plurals, and opaque brand names (<em>"Plan Rombo"</em>) while Python computes 100% deterministic subtotals.
+          </li>
+          <li>
+            <strong>Multi-provider tool calling in 2026 has protocol landmines that <code>pydantic-ai-slim</code> absorbs natively:</strong> Gemini 2.5+ thinking models attach an opaque <code>thought_signature</code> byte blob to <code>functionCall</code> parts that <em>must</em> be echoed back on the next turn (or Gemini 2.5 degrades and Gemini 3 returns <code>400 Bad Request</code>) <a class="cite" href="#src-15">[15]</a> <span class="badge badge-verified">verified</span>, OpenAI strict tools require recursive <code>additionalProperties: false</code> schema rewriting <a class="cite" href="#src-5">[5]</a> <span class="badge badge-verified">verified</span>, and Groq <code>llama-3.3-70b-versatile</code> intermittently throws HTTP <code>400 tool_use_failed</code> <a class="cite" href="#src-16">[16]</a> <span class="badge badge-verified">verified</span>. <code>openai-agents</code> (<code>0.26.0</code>) + LiteLLM strips <code>thought_signature</code> <a class="cite" href="#src-7">[7]</a> <a class="cite" href="#src-8">[8]</a> <span class="badge badge-verified">verified</span>, whereas <code>pydantic-ai-slim</code> preserves native part metadata via <code>ModelMessagesTypeAdapter</code> <a class="cite" href="#src-13">[13]</a> <a class="cite" href="#src-15">[15]</a> <span class="badge badge-verified">verified</span>, auto-translates strict schemas <a class="cite" href="#src-5">[5]</a>, self-corrects bad tool calls via <code>ModelRetry</code> <a class="cite" href="#src-5">[5]</a>, and automatically fails over on HTTP 4xx/5xx <code>ModelHTTPError</code> via <code>FallbackModel</code> <a class="cite" href="#src-14">[14]</a> <span class="badge badge-verified">verified</span>.
+          </li>
+          <li>
+            <strong>LangGraph's durable state machine solves a problem Clanomy does not have—at significant DB and privacy friction:</strong> <code>langgraph-checkpoint-postgres</code> creates 4 PostgreSQL tables writing multiple superstep snapshots per turn with <strong>no built-in OSS background TTL worker</strong> <a class="cite" href="#src-10">[10]</a> <a class="cite" href="#src-12">[12]</a> <span class="badge badge-verified">verified</span> and requires special <code>prepare_threshold=None</code> pool tuning behind PgBouncer/Supavisor <a class="cite" href="#src-11">[11]</a> <span class="badge badge-verified">verified</span>. For a conversational Telegram bot with a strict 15-minute privacy decay window, a single <code>JSONB</code> session row + LRU cache achieves restart durability with 10x simpler operations <a class="cite" href="#src-13">[13]</a>.
+          </li>
+        </ol>
+        <p>
+          <strong>Biggest Caveat:</strong> <code>pydantic-ai-slim</code> introduces provider SDK transitive dependencies and uses <code>httpx2</code> against the OS trust store (requiring <code>ca-certificates</code> in minimal Podman/Docker images) <a class="cite" href="#src-6">[6]</a> <span class="badge badge-verified">verified</span>. Keep <code>AgentService.run()</code> as a strict adapter seam so Clanomy can swap between <code>PydanticAI</code> and <code>Native AgentService v2</code> without touching <code>AIOrchestrator</code> or domain tools.
+        </p>
+      </section>
+
+      <section id="frame-screen" class="card">
+        <h2>Requirements Frame &amp; Candidate Screen</h2>
+        <h3>Hard Gates (Pass / Fail)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Gate</th><th>Requirement</th><th>Source Constraint</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>HG-1: Zero-Knowledge Fernet Integrity</strong></td><td>Never require plaintext <code>concept</code> or <code>amount</code> in PostgreSQL; avoid deterministic frequency leakage on amounts/concepts.</td><td>Clanomy encryption architecture (<code>Transaction</code>, <code>ScheduledBill</code>)</td></tr>
+              <tr><td><strong>HG-2: Multi-Provider Tool Calling</strong></td><td>Support multi-turn tool calling across Gemini (<code>gemini-2.5-flash-lite</code> / <code>flash</code>), Groq (<code>llama-3.3-70b</code>), OpenAI, and Ollama.</td><td>Clanomy multi-provider <code>LLM_PROVIDER</code> requirement</td></tr>
+              <tr><td><strong>HG-3: Deterministic Financial Math</strong></td><td>Zero LLM token arithmetic on financial totals; every reported sum must come from deterministic Python aggregation.</td><td>Financial accuracy mandate</td></tr>
+              <tr><td><strong>HG-4: Async FastAPI + Render Fit</strong></td><td>Native Python <code>asyncio</code> compatibility with FastAPI + <code>psycopg</code> v3 (<code>psycopg[binary]</code>) without mandatory external sidecars.</td><td>Clanomy deployment stack</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Candidate Screening Results</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Candidate</th><th>Category</th><th>Screen Result</th><th>Reason</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Monolithic <code>langchain</code></strong></td><td>Orchestration</td><td><strong>Cut</strong></td><td>Unnecessary legacy chain/community abstraction bloat; superseded even within the LangChain ecosystem by standalone <code>langgraph</code> <a class="cite" href="#src-1">[1]</a> <a class="cite" href="#src-9">[9]</a>.</td></tr>
+              <tr><td><strong>OpenAI Agents SDK (<code>openai-agents</code> 0.26.0)</strong></td><td>Orchestration</td><td><strong>Cut (Fails HG-2)</strong></td><td>Pre-1.0 (<code>0.26.0</code>) OpenAI-centric harness <a class="cite" href="#src-7">[7]</a>; non-OpenAI routing via <code>litellm</code> strips Gemini <code>thought_signature</code> in multi-turn tool calls and drops native provider capabilities <a class="cite" href="#src-8">[8]</a> <a class="cite" href="#src-15">[15]</a>.</td></tr>
+              <tr><td><strong>Raw LLM Text-to-SQL Tool</strong></td><td>Query Layer</td><td><strong>Cut (Fails HG-1 &amp; HG-3)</strong></td><td>Physically blocked by randomized-IV Fernet ciphertexts <a class="cite" href="#src-19">[19]</a>; ~77–80% accuracy ceiling on noisy schemas <a class="cite" href="#src-17">[17]</a>; severe P2SQL injection surface <a class="cite" href="#src-18">[18]</a>.</td></tr>
+              <tr><td><strong>HMAC Blind Indexes / AWS Beacons</strong></td><td>Query Layer</td><td><strong>Cut (Poor Fit)</strong></td><td>Equality-only (<code>=</code>)—cannot match <code>"cuotas de autos"</code> to <code>"Cuota auto"</code> or <code>"Plan Rombo"</code>, leaks recurring token frequencies, and requires full-table decrypt backfills on rule updates <a class="cite" href="#src-19">[19]</a>.</td></tr>
+              <tr><td><strong>LangGraph (<code>langgraph</code> 1.2.24)</strong></td><td>Orchestration</td><td><strong>Finalist</strong></td><td>Passes hard gates; industry standard for cyclic state graphs and checkpointed workflows <a class="cite" href="#src-1">[1]</a> <a class="cite" href="#src-10">[10]</a>.</td></tr>
+              <tr><td><strong>PydanticAI (<code>pydantic-ai-slim</code> 2.77.0)</strong></td><td>Orchestration</td><td><strong>Finalist</strong></td><td>Passes hard gates; native Pydantic v2 tool validation, <code>ModelRetry</code>, <code>ModelMessagesTypeAdapter</code>, and multi-provider <code>FallbackModel</code> <a class="cite" href="#src-4">[4]</a> <a class="cite" href="#src-5">[5]</a> <a class="cite" href="#src-13">[13]</a> <a class="cite" href="#src-14">[14]</a>.</td></tr>
+              <tr><td><strong>Evolved Native <code>AgentService</code> v2 (<code>httpx</code>)</strong></td><td>Orchestration</td><td><strong>Finalist</strong></td><td>Passes hard gates (once multi-provider tool adapters are written); zero framework dependency footprint <a class="cite" href="#src-9">[9]</a>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="dim-1" class="card">
+        <h2>Dimension 1: Python Agent Framework Landscape &amp; Production Reality</h2>
+        <p>
+          The 2025–2026 Python agent landscape has consolidated around three distinct philosophies: <strong>explicit state-machine graphs</strong> (<code>langgraph</code>), <strong>typed validation-driven agent loops</strong> (<code>pydantic-ai</code>), and <strong>zero-framework composable code workflows</strong> (<code>httpx</code> / thin SDKs) <a class="cite" href="#src-1">[1]</a> <a class="cite" href="#src-4">[4]</a> <a class="cite" href="#src-9">[9]</a> <span class="badge badge-verified">verified</span>.
+        </p>
+        <ul>
+          <li>
+            <strong>LangGraph (<code>1.2.24</code>):</strong> Reached <code>1.0</code> stability and stands at <code>1.2.24</code> on PyPI as of November 2026 <a class="cite" href="#src-1">[1]</a> <span class="badge badge-verified">verified</span>. Standalone <code>langgraph</code> avoids monolithic <code>langchain</code>, pulling 6 direct packages (<code>langchain-core</code>, <code>langgraph-checkpoint</code>, <code>langgraph-prebuilt</code>, <code>langgraph-sdk</code>, <code>pydantic</code>, <code>xxhash</code>) <a class="cite" href="#src-1">[1]</a>, plus per-provider packages (<code>langchain-google-genai</code>, <code>langchain-groq</code>, <code>langchain-openai</code>). However, 6–12 month practitioner retrospectives highlight recurring operational friction for simple chat bots: the default <code>add_messages</code> append reducer grows context unboundedly unless custom trimming reducers are built, evolving graph state schemas can break deserialization of in-flight persisted threads <a class="cite" href="#src-2">[2]</a> <span class="badge badge-unverified">unverified · single post</span>, and per-superstep Postgres checkpoint snapshots create write amplification and cold-start overhead <a class="cite" href="#src-3">[3]</a> <span class="badge badge-unverified">unverified · single post</span>.
+          </li>
+          <li>
+            <strong>PydanticAI (<code>2.77.0</code>):</strong> Matured rapidly on its v2 line (<code>pydantic-ai-slim==2.77.0</code>, November 2026), separating core orchestration from bundled CLIs, MCP, and Logfire via explicit extras (<code>pydantic-ai-slim[google,openai,groq]</code>) <a class="cite" href="#src-4">[4]</a> <a class="cite" href="#src-14">[14]</a> <span class="badge badge-verified">verified</span>. Its standout production advantage is native Pydantic v2 tool validation paired with <code>ModelRetry</code>: when the LLM supplies malformed filter arguments—or when a tool detects an empty/ambiguous search and raises <code>ModelRetry</code> with a structured hint—PydanticAI automatically feeds the validation feedback back to the model within a bounded <code>retries</code> cap while distinguishing fatal errors via <code>ToolFailed</code> <a class="cite" href="#src-5">[5]</a> <span class="badge badge-verified">verified</span>. Operational caveats exist: <code>pydantic-ai-slim</code> uses <code>httpx2</code> against the OS certificate store (requiring <code>ca-certificates</code> in minimal containers) and must never be co-installed alongside the full <code>pydantic-ai</code> meta-package due to namespace overwrite collisions <a class="cite" href="#src-6">[6]</a> <span class="badge badge-verified">verified</span>.
+          </li>
+          <li>
+            <strong>OpenAI Agents SDK (<code>0.26.0</code>):</strong> Remains pre-1.0 (<code>0.26.0</code>) and delegates non-OpenAI models to <code>openai-agents[litellm]</code> <a class="cite" href="#src-7">[7]</a> <span class="badge badge-verified">verified</span>. In multi-turn tool loops, translating newer Gemini thinking models through OpenAI ChatCompletions format strips <code>thought_signature</code> from <code>functionCall</code> parts, triggering <code>Function call is missing a thought_signature</code> failures and losing Gemini-native features <a class="cite" href="#src-8">[8]</a> <a class="cite" href="#src-15">[15]</a> <span class="badge badge-verified">verified</span>.
+          </li>
+          <li>
+            <strong>Zero-Framework Native Loops (<code>httpx</code>):</strong> Anthropic's production engineering guidance demonstrates that direct API calls and composable code workflows outperform heavy frameworks on debuggability, latency, and token control—<em>provided</em> teams explicitly engineer four primitives: hard step/cost circuit breakers, structured validation-error feedback (never raw tracebacks), poka-yoke tool schemas, and explicit session state management <a class="cite" href="#src-9">[9]</a> <span class="badge badge-verified">verified</span>.
+          </li>
+        </ul>
+      </section>
+
+      <section id="dim-2" class="card">
+        <h2>Dimension 2: Multi-Turn Session Persistence &amp; Multi-Provider Tool-Calling Interoperability</h2>
+        <h3>Session State &amp; TTL Architecture in FastAPI + PostgreSQL (<code>psycopg</code> v3)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Architectural Aspect</th><th>LangGraph (<code>langgraph-checkpoint-postgres</code>)</th><th>PydanticAI (<code>ModelMessagesTypeAdapter</code> + App Table)</th><th>Native <code>AgentService</code> v2 (<code>httpx</code> + App Table)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>PostgreSQL Schema</strong></td><td>Creates <strong>4 tables</strong> (<code>checkpoints</code>, <code>checkpoint_blobs</code>, <code>checkpoint_writes</code>, <code>checkpoint_migrations</code>) <a class="cite" href="#src-10">[10]</a>.</td><td><strong>1 lightweight table</strong> (<code>agent_session</code>: <code>session_key</code>, <code>messages_jsonb</code>, <code>updated_at</code>) + in-process LRU cache <a class="cite" href="#src-13">[13]</a>.</td><td><strong>1 lightweight table</strong> + existing <code>_BoundedAgentSessionStore</code> singleton.</td></tr>
+              <tr><td><strong>DB Writes per User Turn</strong></td><td>Multiple writes per turn (every graph node/superstep snapshots state and channel blobs) <a class="cite" href="#src-3">[3]</a> <a class="cite" href="#src-10">[10]</a>.</td><td><strong>1 read (or 0 on warm LRU hit) + 1 upsert</strong> at turn completion <a class="cite" href="#src-13">[13]</a>.</td><td><strong>1 read (or 0 on warm LRU hit) + 1 upsert</strong> at turn completion.</td></tr>
+              <tr><td><strong>15-Minute Privacy TTL</strong></td><td><strong>No built-in OSS background TTL worker</strong>; <code>trim_messages</code> only slices prompt context in memory while old rows accumulate in Postgres until pruned by custom cron SQL across 3 tables <a class="cite" href="#src-12">[12]</a>.</td><td>Simple <code>updated_at</code> check on read + single-table SQL <code>DELETE WHERE updated_at &lt; NOW() - INTERVAL '15 minutes'</code> <a class="cite" href="#src-13">[13]</a>.</td><td>Native in-memory 900s TTL + single-table SQL expiry.</td></tr>
+              <tr><td><strong>Pooler / PgBouncer Fit</strong></td><td>Requires separate <code>psycopg_pool</code> with <code>autocommit=True</code>, <code>row_factory=dict_row</code>, and <code>prepare_threshold=None</code> behind Supavisor/PgBouncer <a class="cite" href="#src-10">[10]</a> <a class="cite" href="#src-11">[11]</a>.</td><td>Reuses Clanomy's existing SQLAlchemy/SQLModel engine directly.</td><td>Reuses Clanomy's existing SQLAlchemy/SQLModel engine directly.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Multi-Provider Tool-Calling Protocol Hazards (2025–2026)</h3>
+        <ol>
+          <li>
+            <strong>Gemini 2.5+ <code>thought_signature</code> Continuity:</strong> When Gemini 2.5 or Gemini 3 thinking models emit a <code>functionCall</code>, Google attaches an encrypted <code>thought_signature</code> blob capturing paused reasoning state <a class="cite" href="#src-15">[15]</a> <span class="badge badge-verified">verified</span>. That exact blob must be returned on the matching history part during the tool-response turn; omitting it degrades Gemini 2.5 reasoning and causes <code>400 Bad Request</code> on Gemini 3 <a class="cite" href="#src-8">[8]</a> <a class="cite" href="#src-15">[15]</a>. Native Google GenAI integrations (<code>GoogleModel</code> + <code>ModelMessagesTypeAdapter</code> in PydanticAI, or raw Gemini REST payloads that preserve full <code>parts</code> verbatim) keep <code>thought_signature</code> intact, whereas naive OpenAI-format normalizers strip it <a class="cite" href="#src-13">[13]</a> <a class="cite" href="#src-15">[15]</a>.
+          </li>
+          <li>
+            <strong>Groq <code>llama-3.3-70b-versatile</code> <code>400 tool_use_failed</code>:</strong> Groq's Llama-3.3 endpoint intermittently fails with HTTP <code>400 invalid_request_error</code> (<code>tool_use_failed</code>) when the model emits legacy <code>&lt;function=...&gt;</code> XML tags or collides on parallel tool calls <a class="cite" href="#src-16">[16]</a> <span class="badge badge-verified">verified</span>. Mitigations require <code>temperature=0</code>, flat tool schemas, <code>parallel_tool_calls=False</code>, and automatic failover on HTTP 400. Crucially, PydanticAI's <code>FallbackModel</code> triggers failover by default on <code>ModelAPIError</code>, which includes <strong><code>ModelHTTPError</code> (4xx/5xx)</strong>—automatically failing over from a Groq <code>400 tool_use_failed</code> to Gemini or OpenAI <a class="cite" href="#src-14">[14]</a> <span class="badge badge-verified">verified</span>.
+          </li>
+          <li>
+            <strong>OpenAI Strict Tool Schemas:</strong> OpenAI strict structured tools require <code>"additionalProperties": false</code> and <code>required</code> on every JSON Schema property, which PydanticAI translates automatically from standard Pydantic models (<code>strict=True</code>) <a class="cite" href="#src-5">[5]</a> <span class="badge badge-verified">verified</span>.
+          </li>
+          <li>
+            <strong>Atomic Turn-Boundary Trimming:</strong> Slicing chat history naively (<code>messages[-6:]</code>) can orphan a <code>ToolReturnPart</code> from its <code>ToolCallPart</code>, triggering immediate <code>400</code> errors on Gemini, OpenAI, and Groq <a class="cite" href="#src-13">[13]</a> <span class="badge badge-verified">verified</span>. Sliding-window processors (<code>ProcessHistory</code>) must slice strictly on outer user-message boundaries so tool-call/return sequences stay atomic <a class="cite" href="#src-13">[13]</a>.
+          </li>
+        </ol>
+      </section>
+
+      <section id="dim-3" class="card">
+        <h2>Dimension 3: Zero-Knowledge Financial Ledger Query Patterns &amp; Bilingual Fuzzy Matching</h2>
+        <h3>Why Parameterized In-Memory Decryption Beats Both Text-to-SQL and Blind Indexes</h3>
+        <ol>
+          <li>
+            <strong>Text-to-SQL Accuracy &amp; Security Deficits:</strong> Even when columns are unencrypted, 2025 reasoning models and multi-step SQL agents top out around ~77–80% execution accuracy on noisy real-world schemas (<code>BIRD-SQL</code> vs. 92.96% human baseline), requiring iterative execution-observation loops (<code>BIRD-INTERACT</code>) <a class="cite" href="#src-17">[17]</a> <span class="badge badge-verified">verified</span>. Worse, raw Text-to-SQL exposes customer-facing bots to direct and indirect <strong>Prompt-to-SQL (P2SQL)</strong> attacks (e.g., malicious strings inside transaction descriptions turning into valid SQL) and cross-tenant filter omissions, which security literature mitigates by restricting LLMs to typed, server-parameterized query functions bound to the authenticated tenant <a class="cite" href="#src-18">[18]</a> <span class="badge badge-verified">verified</span>.
+          </li>
+          <li>
+            <strong>Pattern B (<code>CipherSweet</code> / AWS Beacons) Fails Household Concept Search:</strong> Truncated HMAC blind indexes only support exact equality (<code>=</code>)—never substring, fuzzy, or numeric <code>SUM()</code>—leak frequency patterns on recurring monthly bills, and require full-table decrypt-and-rewrite migrations whenever normalization rules change <a class="cite" href="#src-19">[19]</a> <span class="badge badge-verified">verified</span>. A blind index on <code>"DEB AUT PLAN ROMBO CUOTA 04"</code> will never match a query for <code>"cuotas de autos"</code>.
+          </li>
+          <li>
+            <strong>Pattern A (SQL Metadata Narrowing + In-Memory Fernet Decryption) Scales Effortlessly:</strong> Narrowing in PostgreSQL via indexed plaintext columns (<code>family_id</code>, <code>timestamp BETWEEN start_date AND end_date</code>, <code>type</code>) reduces a 90-day household query to ~100–500 rows. Compiled C/Rust Fernet implementations decrypt at microsecond scale (<code>rfernet</code> benchmarks at <code>~18.4 µs</code> per ~3 KB payload, ~54,000 ops/sec) <a class="cite" href="#src-22">[22]</a> <span class="badge badge-unverified">unverified &lt;100B cryptography.fernet ratio</span>, completing 500–2,000 household decryptions in a few milliseconds with zero ciphertext index leakage.
+          </li>
+        </ol>
+
+        <h3>Designing the Bilingual Encrypted Ledger Query DSL (<code>search_ledger</code>)</h3>
+        <ul>
+          <li>
+            <strong>Explicit Accent-Folding + Spanish/English Stemming Processor:</strong> Starting in <code>RapidFuzz &gt;= 3.0.0</code>, <code>fuzz</code> functions set <code>processor=None</code> by default—meaning case and accents (<code>"Crédito"</code> vs <code>"credito"</code>) are <strong>not</strong> normalized unless a custom processor is supplied <a class="cite" href="#src-20">[20]</a> <span class="badge badge-verified">verified</span>. Combining <code>snowballstemmer</code> (<code>'spanish'</code> and <code>'english'</code>, running Snowball <em>before</em> stripping accents where suffix rules check accented vowels, then ASCII-folding) collapses <code>"cuotas"</code> &rarr; <code>"cuot"</code> and <code>"autos"</code> &rarr; <code>"aut"</code> with zero GPU or embedding overhead <a class="cite" href="#src-20">[20]</a>.
+          </li>
+          <li>
+            <strong>Defending Against <code>token_set_ratio</code> Subset False Positives:</strong> <code>rapidfuzz.fuzz.token_set_ratio</code> scores <code>100.0</code> whenever one string's token set is a subset of the other <a class="cite" href="#src-20">[20]</a> <span class="badge badge-verified">verified</span>. Matching must strip stopwords and require distinctive modifier overlap (blending <code>WRatio</code> / <code>token_sort_ratio</code> with <code>token_set_ratio</code> at cutoff <code>&gt;= 82</code>) so <code>"cuota"</code> alone never false-matches <code>"Cuota gimnasio"</code>.
+          </li>
+          <li>
+            <strong>Two-Step Distinct-Vocabulary Self-Correction + Settled-Bill Deduplication:</strong> Have <code>search_ledger</code> accept <code>search_terms: list[str]</code> (bilingual synonyms upfront) <strong>and</strong> <code>exact_concepts: Optional[list[str]]</code>. When <code>matched_count == 0</code> or low-confidence candidates exist (and distinct concepts in window <code>&lt;= 100</code>), <code>search_ledger</code> returns <code>unmatched_distinct_concepts_in_window</code> (unique concept strings + occurrence counts only). On step 2, the agent picks exact matching concepts (<code>exact_concepts=["Cuota auto", "Plan Rombo"]</code>) and re-calls <code>search_ledger</code> so <strong>Python deterministically sums the amounts</strong>—while deduplicating <code>ScheduledBill</code> rows whose <code>paid_transaction_id</code> already exists in <code>Transaction</code>.
+          </li>
+        </ul>
+      </section>
+
+      <section id="dim-4" class="card">
+        <h2>Dimension 4: Cost, Lock-In, Weighted Decision Matrix &amp; Verdict</h2>
+        <p>
+          All three finalists carry <strong>$0 software licensing cost</strong> under open-source MIT licenses (or first-party code) <a class="cite" href="#src-1">[1]</a> <a class="cite" href="#src-4">[4]</a> <a class="cite" href="#src-21">[21]</a> <span class="badge badge-verified">verified</span>. Optional managed observability differs sharply if ever adopted: <strong>LangSmith</strong> charges <strong>$39/seat/month</strong> on Plus (10k traces included; $2.50–$5.00 per 1k overage traces, after a 5k-trace single-seat free tier), whereas <strong>Pydantic Logfire</strong> (standard OpenTelemetry, strictly optional with <code>pydantic-ai-slim</code>) offers <strong>10 million spans/month free</strong> with a hard cutoff and <strong>$49/month</strong> flat Team base <a class="cite" href="#src-4">[4]</a> <a class="cite" href="#src-21">[21]</a> <span class="badge badge-verified">verified</span>.
+        </p>
+
+        <div class="chart-box" role="img" aria-label="Weighted Decision Matrix Bar Chart: PydanticAI 86.5, Native AgentService v2 82.1, LangGraph 69.6 out of 100">
+          <svg viewBox="0 0 720 195" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+            <text x="10" y="22" font-size="13" font-weight="700">Weighted Selection Score (0–100 Scale)</text>
+            <!-- Axis ticks -->
+            <line x1="220" y1="38" x2="680" y2="38" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3" />
+            <text x="220" y="33" font-size="11" text-anchor="middle">0</text>
+            <text x="335" y="33" font-size="11" text-anchor="middle">25</text>
+            <text x="450" y="33" font-size="11" text-anchor="middle">50</text>
+            <text x="565" y="33" font-size="11" text-anchor="middle">75</text>
+            <text x="680" y="33" font-size="11" text-anchor="middle">100</text>
+
+            <!-- Bar 1: PydanticAI 86.5 -> width = 0.865 * 460 = 397.9 -->
+            <text x="10" y="72" font-size="13" font-weight="700">PydanticAI (slim 2.77)</text>
+            <rect x="220" y="54" width="398" height="26" rx="5" fill="#0f766e" />
+            <text x="626" y="72" font-size="13" font-weight="700">86.5 (Pick)</text>
+
+            <!-- Bar 2: Native v2 82.1 -> width = 0.821 * 460 = 377.7 -->
+            <text x="10" y="118" font-size="13">Native AgentService v2</text>
+            <rect x="220" y="100" width="378" height="26" rx="5" fill="#3b82f6" />
+            <text x="606" y="118" font-size="13" font-weight="600">82.1 (Runner-up)</text>
+
+            <!-- Bar 3: LangGraph 69.5 -> width = 0.695 * 460 = 319.7 -->
+            <text x="10" y="164" font-size="13">LangGraph (1.2.24)</text>
+            <rect x="220" y="146" width="320" height="26" rx="5" fill="#64748b" />
+            <text x="548" y="164" font-size="13">69.5</text>
+          </svg>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Criterion (Weight)</th>
+                <th>PydanticAI (<code>pydantic-ai-slim</code> 2.77.0)</th>
+                <th>Evolved Native <code>AgentService</code> v2 (<code>httpx</code>)</th>
+                <th>LangGraph (<code>langgraph</code> 1.2.24)</th>
+                <th>Evidence &amp; Tie-Breaker Basis</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Query Expressiveness &amp; Bilingual Self-Correction (30%)</strong></td>
+                <td><strong>9.2 / 10</strong> <em>(27.6)</em></td>
+                <td><strong>8.5 / 10</strong> <em>(25.5)</em></td>
+                <td><strong>9.0 / 10</strong> <em>(27.0)</em></td>
+                <td>All 3 host <code>search_ledger</code> DSL; PydanticAI edges out via built-in <code>ModelRetry</code> reflection on empty/ambiguous searches <a class="cite" href="#src-5">[5]</a> <a class="cite" href="#src-17">[17]</a>.</td>
+              </tr>
+              <tr>
+                <td><strong>Multi-Turn Session Durability &amp; Multi-Provider Parity (25%)</strong></td>
+                <td><strong>9.0 / 10</strong> <em>(22.5)</em></td>
+                <td><strong>7.0 / 10</strong> <em>(17.5)</em></td>
+                <td><strong>6.5 / 10</strong> <em>(16.25)</em></td>
+                <td><strong>Decisive tie-breaker:</strong> PydanticAI preserves Gemini <code>thought_signature</code>, translates OpenAI strict schemas, and fails over Groq <code>400</code> via <code>FallbackModel</code> + 1-table JSONB TTL <a class="cite" href="#src-5">[5]</a> <a class="cite" href="#src-13">[13]</a> <a class="cite" href="#src-14">[14]</a> <a class="cite" href="#src-15">[15]</a> <a class="cite" href="#src-16">[16]</a>; LangGraph OSS lacks checkpoint TTL and writes 4 tables <a class="cite" href="#src-10">[10]</a> <a class="cite" href="#src-12">[12]</a>; Native requires hand-coding 3 missing tool adapters.</td>
+              </tr>
+              <tr>
+                <td><strong>Operational Simplicity &amp; Dependency Footprint (20%)</strong></td>
+                <td><strong>7.5 / 10</strong> <em>(15.0)</em></td>
+                <td><strong>9.8 / 10</strong> <em>(19.6)</em></td>
+                <td><strong>5.5 / 10</strong> <em>(11.0)</em></td>
+                <td>Native adds only <code>rapidfuzz</code> + <code>snowballstemmer</code> <a class="cite" href="#src-9">[9]</a> <a class="cite" href="#src-20">[20]</a>; <code>pydantic-ai-slim</code> adds provider SDKs + <code>httpx2</code> OS cert check <a class="cite" href="#src-4">[4]</a> <a class="cite" href="#src-6">[6]</a>; LangGraph adds <code>langchain-core</code> + 4-table pooler ops <a class="cite" href="#src-1">[1]</a> <a class="cite" href="#src-10">[10]</a> <a class="cite" href="#src-11">[11]</a>.</td>
+              </tr>
+              <tr>
+                <td><strong>Migration Cost &amp; Test Suite Continuity (15%)</strong></td>
+                <td><strong>8.0 / 10</strong> <em>(12.0)</em></td>
+                <td><strong>9.0 / 10</strong> <em>(13.5)</em></td>
+                <td><strong>5.5 / 10</strong> <em>(8.25)</em></td>
+                <td>Both PydanticAI and Native wrap cleanly inside <code>AgentService.run()</code>, preserving <code>AIOrchestrator</code> and fast-paths; LangGraph requires graph-state refactor.</td>
+              </tr>
+              <tr>
+                <td><strong>Guardrails, Retry Envelopes &amp; Testability (10%)</strong></td>
+                <td><strong>9.4 / 10</strong> <em>(9.4)</em></td>
+                <td><strong>6.0 / 10</strong> <em>(6.0)</em></td>
+                <td><strong>7.0 / 10</strong> <em>(7.0)</em></td>
+                <td>PydanticAI ships deterministic <code>TestModel</code>/<code>FunctionModel</code>, typed <code>ValidationError</code> &rarr; <code>ModelRetry</code>, and <code>ToolFailed</code> separation <a class="cite" href="#src-5">[5]</a>.</td>
+              </tr>
+              <tr>
+                <td><strong>Weighted Total (100%)</strong></td>
+                <td><strong>86.5 / 100 (Winner)</strong></td>
+                <td><strong>82.1 / 100 (Runner-Up)</strong></td>
+                <td><strong>69.5 / 100 (3rd)</strong></td>
+                <td>—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Runner-Up Conditions &amp; Reversibility Hedge</h3>
+        <ul>
+          <li><strong>When Runner-Up (<code>Native AgentService v2</code>) Wins Instead:</strong> If Clanomy standardizes <strong>exclusively on Gemini</strong> (dropping Groq/OpenAI/Ollama tool-calling parity) or freezes <code>requirements.in</code> against provider SDK wheels, <code>Native AgentService v2</code> jumps to ~87.1 / 100 and wins cleanly.</li>
+          <li><strong>When <code>LangGraph</code> Wins Instead:</strong> Only if Clanomy adds multi-day suspended human-in-the-loop state machines (e.g., autonomous bill payment execution awaiting multi-member approval).</li>
+          <li><strong>Reversibility Hedge:</strong> Keep <code>AgentService.run()</code> as the framework-agnostic facade and implement <code>search_ledger</code> as a pure Pydantic v2 service function (<code>QueryLedgerParams</code> &rarr; <code>LedgerQueryEnvelope</code>).</li>
+        </ul>
+      </section>
+
+      <section id="cross-insights" class="card">
+        <h2>Cross-Dimension Insights</h2>
+        <ol>
+          <li><strong>The "Smart Tool, Thin Loop" Principle:</strong> Moving to a complex graph (<code>LangGraph</code>) without redesigning the data tool would still fail car-installment queries. Putting Two-Step Distinct-Vocabulary Resolution inside a single poka-yoke <code>search_ledger</code> tool turns an open-ended query problem into a deterministic 1-to-2 step tool loop <a class="cite" href="#src-5">[5]</a> <a class="cite" href="#src-9">[9]</a> <a class="cite" href="#src-19">[19]</a> <a class="cite" href="#src-20">[20]</a>.</li>
+          <li><strong>Protocol Fragmentation Killed the "Universal REST Wrapper" Assumption:</strong> Gemini's mandatory <code>thought_signature</code> <a class="cite" href="#src-15">[15]</a>, OpenAI's recursive <code>strict: true</code> JSON schemas <a class="cite" href="#src-5">[5]</a>, and Groq's <code>400 tool_use_failed</code> quirks <a class="cite" href="#src-16">[16]</a> shift heavy protocol maintenance onto custom <code>httpx</code> wrappers.</li>
+          <li><strong>Pre-Computed Tool Envelopes Beat Post-Hoc Grand-Total Parity Gates:</strong> Computing exact filtered subtotals, currency breakdowns, and item counts deterministically inside <code>search_ledger</code> eliminates the false rejections caused by post-hoc unfiltered grand-total checks.</li>
+        </ol>
+      </section>
+
+      <section id="contrary" class="card">
+        <h2>Contrary Evidence &amp; Strongest Counter-Arguments</h2>
+        <ul>
+          <li>
+            <strong>Container TLS &amp; Dependency Weight Against <code>pydantic-ai-slim</code>:</strong> Adding <code>pydantic-ai-slim[google,openai,groq]</code> pulls provider SDKs and uses <code>httpx2</code> against OS trust stores—which fails TLS in stripped <code>alpine</code>/<code>scratch</code> images lacking <code>ca-certificates</code> <a class="cite" href="#src-6">[6]</a> <span class="badge badge-verified">verified</span>. <em>Mitigation:</em> Ensure <code>ca-certificates</code> in the Podman image and pin minor versions in lockfiles <a class="cite" href="#src-4">[4]</a> <a class="cite" href="#src-6">[6]</a>.
+          </li>
+          <li>
+            <strong>Indirect Prompt Injection via Decrypted Merchant/Concept Vocabulary:</strong> Returning <code>unmatched_distinct_concepts_in_window</code> exposes user/family descriptions to LLM context <a class="cite" href="#src-18">[18]</a> <span class="badge badge-verified">verified</span>. <em>Mitigation:</em> Restrict the query agent strictly to read-only tools with <code>family_id</code> bound server-side in <code>AgentContext</code> <a class="cite" href="#src-18">[18]</a>.
+          </li>
+        </ul>
+      </section>
+
+      <section id="recommendations" class="card">
+        <h2>Recommendations &amp; Downstream Bindings</h2>
+        <ol>
+          <li>
+            <strong>Promote Upgraded <code>AgentService</code> to Primary Query Handler</strong> <span class="badge badge-verified">high confidence</span> — Invert <code>AIOrchestrator._orchestrate_impl()</code> so <code>AgentService.run()</code> runs first; fix <code>AgentContext.family_id: Optional[UUID]</code>, replace per-call session instantiation with a singleton LRU + 1-table PostgreSQL <code>agent_session</code> (<code>JSONB</code> + 15-min TTL), wire <code>pydantic-ai-slim</code> <code>FallbackModel</code>, and slice <code>ProcessHistory</code> at atomic user-turn boundaries <a class="cite" href="#src-13">[13]</a> <a class="cite" href="#src-14">[14]</a>.
+          </li>
+          <li>
+            <strong>Implement the <code>search_ledger</code> Encrypted Query DSL Tool</strong> <span class="badge badge-verified">high confidence</span> — Add <code>rapidfuzz</code> and <code>snowballstemmer</code> <a class="cite" href="#src-20">[20]</a>; enforce <code>tx_type="expense"</code> by default, deduplicate settled <code>ScheduledBill</code> rows via <code>paid_transaction_id</code>, run Snowball Spanish/English stemming + accent-folded <code>RapidFuzz</code> matching, and trigger Two-Step Distinct-Concept Self-Correction via <code>ModelRetry</code> when matches are empty/ambiguous <a class="cite" href="#src-5">[5]</a> <a class="cite" href="#src-17">[17]</a> <a class="cite" href="#src-20">[20]</a>.
+          </li>
+          <li>
+            <strong>Repair Legacy Circuit-Breaker Fallback &amp; Bilingual Detection</strong> <span class="badge badge-verified">high confidence</span> — Add <code>tx_type="expense"</code> to <code>dataset_router.py</code>, remove unfiltered grand-total rejection in <code>synthesizer.py</code>, and add <code>"cuota"</code>, <code>"cuotas"</code>, <code>"auto"</code>, <code>"cuanto"</code>, <code>"pague"</code> to Spanish markers.
+          </li>
+        </ol>
+      </section>
+
+      <section id="open-questions" class="card">
+        <h2>Open Questions</h2>
+        <ul>
+          <li><strong>Podman Image Size Delta:</strong> Exact MB delta of <code>pydantic-ai-slim[google,openai,groq]</code> + <code>rapidfuzz</code> + <code>snowballstemmer</code> in Clanomy's container <span class="badge badge-unverified">unverified</span> — measure via <code>podman images</code> during Story 1.</li>
+          <li><strong><code>&lt;100-Byte</code> <code>cryptography.fernet</code> Latency on Shared Render vCPU:</strong> Exact ms for 1,000 rows vs. <code>rfernet</code> <a class="cite" href="#src-22">[22]</a> <span class="badge badge-unverified">unverified</span> — verify via 10-line pytest benchmark.</li>
+          <li><strong>Small Local Ollama Model Reliability on Two-Step Retries:</strong> Minimum model size for clean <code>exact_concepts</code> selection <span class="badge badge-unverified">unverified</span> — test against configured <code>OLLAMA_MODEL</code> if local self-hosting is targeted.</li>
+        </ul>
+      </section>
+
+      <section id="source-appendix" class="card">
+        <details id="sources-details" class="sources-box" open>
+          <summary>Source Appendix (22 Cited Sources)</summary>
+          <div class="table-wrap">
+            <table class="sources">
+              <thead>
+                <tr><th>Ref</th><th>Claim / Finding Supported</th><th>Publisher</th><th>Pub Date</th><th>Accessed</th><th>Confidence</th></tr>
+              </thead>
+              <tbody><tr id="src-1"><td>[1]</td><td>`langgraph` v1.2.24 release maturity, MIT license, and 6 direct core dependencies decoupled from monolithic `langchain`</td><td><a href="https://pypi.org/project/langgraph/" target="_blank" rel="noopener">PyPI — langgraph</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-2"><td>[2]</td><td>Practitioner retrospective on LangGraph `add_messages` context growth and state schema migration friction</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEiuM7VRWno35BvBmeBC2IzVZ5-w6xZMfZ8NZHZO9B0oHNR9JojY4n8QIuTm9IHbwlvwIldDkMceVv8iviV3OZwt6qdTJZjcBWKRdC1q0YbPTlZXyw4RucdCleLc6qzCS5QpWArgsHxYl4q1jG3qjjliiF3MdVRBqRplL3ch3sPukWyIg==" target="_blank" rel="noopener">VisionArchitech</a></td><td>2026-01</td><td>2026-12-01</td><td>low (`unverified`)</td></tr><tr id="src-3"><td>[3]</td><td>Practitioner retrospective on per-superstep Postgres checkpointer write amplification and cold-start overhead</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGq-I5wAPJsNm7c2ipfRlA6c33WfqwHcJfWnh_09vNV43ttx7rCT0OuOVoRYhH7BHWIFpZgvcbnncerD8w36ATzmzd7m4mT0IlkDFMh8dTG-0bIz2wxlDSnIPRbmGfNOvRKi6edP0lb01j5E1LUPxmj" target="_blank" rel="noopener">Mudassir Khan</a></td><td>2026-01</td><td>2026-12-01</td><td>low (`unverified`)</td></tr><tr id="src-4"><td>[4]</td><td>`pydantic-ai-slim` v2.77.0 release status, MIT license, and modular per-provider extras</td><td><a href="https://pypi.org/project/pydantic-ai-slim/" target="_blank" rel="noopener">PyPI — pydantic-ai-slim</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-5"><td>[5]</td><td>PydanticAI `@agent.tool` validation, `ModelRetry` / `ToolFailed` self-correction, and OpenAI `strict=True` schema translation</td><td><a href="https://ai.pydantic.dev/tools/" target="_blank" rel="noopener">Pydantic Docs — Tools</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-6"><td>[6]</td><td>`pydantic-ai-slim` `httpx2` OS trust-store `ca-certificates` requirement and namespace collision warning</td><td><a href="https://ai.pydantic.dev/install/" target="_blank" rel="noopener">Pydantic Docs — Install</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-7"><td>[7]</td><td>`openai-agents` v0.26.0 pre-1.0 status and optional `litellm` third-party model adapter</td><td><a href="https://pypi.org/project/openai-agents/" target="_blank" rel="noopener">PyPI — openai-agents</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-8"><td>[8]</td><td>Multi-turn Gemini `thought_signature` stripping and schema translation failures in `openai-agents` + LiteLLM</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHOAPz6ig8QGFLWEUFNEOu3rfaY4bk2sRkwRPIHmNdvbwWucbt2aw22uDKapFCDRPPA5ucTwKeOuOARFB7DWn448D_j1wWnDiLripKuCJjDND_pLhvnYUU3ItVHB1sMtCBFzxSNkvWzEfDiEtk0iNx5" target="_blank" rel="noopener">GitHub Issue Report</a></td><td>2026-06</td><td>2026-12-01</td><td>high</td></tr><tr id="src-9"><td>[9]</td><td>Composable code workflows vs. autonomous agent frameworks, ACI poka-yoke tools, and custom loop requirements</td><td><a href="https://www.anthropic.com/engineering/building-effective-agents" target="_blank" rel="noopener">Anthropic Engineering</a></td><td>2024-12</td><td>2026-12-01</td><td>high</td></tr><tr id="src-10"><td>[10]</td><td>`langgraph-checkpoint-postgres` 4-table DDL schema (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`) and `psycopg` v3 `autocommit` / `dict_row` requirements</td><td><a href="https://pypi.org/project/langgraph-checkpoint-postgres/" target="_blank" rel="noopener">PyPI — langgraph-checkpoint-postgres</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-11"><td>[11]</td><td>`AsyncPostgresSaver` `prepare_threshold=None` requirement behind PgBouncer / Supabase Supavisor transaction poolers</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEAY0YrPVAFTBN95Lowg2CDgSyHu40HNdQxBysLeTNchHM1GWafhgyZACjt1gb_QoM9LX0riixOBGPRg33IfXxLVqnLz7aQHo9RAwj2ucqeG42rsotnA1ouj0ppCn_lvKp4v_CP5KNfeii8Jw==" target="_blank" rel="noopener">GitHub — langchain-ai/langgraph</a></td><td>2026-09</td><td>2026-12-01</td><td>high</td></tr><tr id="src-12"><td>[12]</td><td>Absence of built-in background TTL pruning in OSS `PostgresSaver` and `trim_messages` in-memory scope</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFHB0b_if7jS-14AhiEGeS7WunGrYcpnrWBINiukxDrly351OKv-328KIQRGZvKpRj9U669dlA2qe3VaU8LENYzVvHjd73HBog2u7IytW-zxXUGHkhHaySz8a7qJBlvTUGbWMo3sGggB-Aleif9GkPqBUl05LY8xqtB2MbSVyrt_5OXSyi8yDkhAufrCkJiKVVEOyVbIeqH70P4Cc2_x_ePUlVuFXk_Vezdo2E5PPWvuwrwuufjhlpVkm5EpOITWBcaP46axlLHEn6EAl-G11bELW6e3cMqV4-VbLTYHCnrMwbwwmdl5VC2WnqaVPGXXbkpdpKa33fPkWMMRrVmqyg_GVoNGYojTri4ha9aHExNASzU64CTp36AZ4TWYa0MPdA9-DmYxGEIzifkaD-HrJEuFGy1_EPgZnGceUmYZ-cICR-vbauXDAV6-V2UwA_CRAQstlI2uXE=" target="_blank" rel="noopener">LangChain Persistence Docs</a></td><td>2026-10</td><td>2026-12-01</td><td>high</td></tr><tr id="src-13"><td>[13]</td><td>PydanticAI `ModelMessagesTypeAdapter` JSON serialization and `ProcessHistory` atomic tool-call boundary slicing</td><td><a href="https://ai.pydantic.dev/message-history/" target="_blank" rel="noopener">Pydantic Docs — Message History</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-14"><td>[14]</td><td>PydanticAI `FallbackModel` multi-provider chaining and default failover on `ModelAPIError` / `ModelHTTPError` (4xx/5xx)</td><td><a href="https://ai.pydantic.dev/models/" target="_blank" rel="noopener">Pydantic Docs — Models</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-15"><td>[15]</td><td>Google Gemini 2.5+ `thought_signature` multi-turn `functionCall` echoing requirement and proxy stripping failure modes</td><td><a href="https://ai.google.dev/gemini-api/docs/thinking" target="_blank" rel="noopener">Google AI for Developers</a></td><td>2026-10</td><td>2026-12-01</td><td>high</td></tr><tr id="src-16"><td>[16]</td><td>Groq `llama-3.3-70b-versatile` `400 tool_use_failed` XML/parallel tool call mitigations (`temperature=0`, flat schemas)</td><td><a href="https://console.groq.com/docs/tool-use" target="_blank" rel="noopener">Groq Docs — Tool Use</a></td><td>2026-10</td><td>2026-12-01</td><td>high</td></tr><tr id="src-17"><td>[17]</td><td>BIRD-SQL / BIRD-INTERACT Text-to-SQL ~77–80% execution accuracy ceiling vs. 92.96% human baseline and multi-step self-correction</td><td><a href="https://bird-bench.github.io/" target="_blank" rel="noopener">HKU Data Lab — BIRD-SQL</a></td><td>2025-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-18"><td>[18]</td><td>Prompt-to-SQL (`P2SQL`) direct/indirect injection vulnerabilities and server-parameterized tool defense</td><td><a href="https://github.com/rodrigo-pedro/P2SQL" target="_blank" rel="noopener">INESC-ID — P2SQL</a></td><td>2025-06</td><td>2026-12-01</td><td>high</td></tr><tr id="src-19"><td>[19]</td><td>Randomized-IV Fernet SQL limitations and CipherSweet / AWS Database Encryption SDK beacon equality-only &amp; frequency-leakage constraints</td><td><a href="https://docs.aws.amazon.com/database-encryption-sdk/latest/devguide/searchable-encryption.html" target="_blank" rel="noopener">AWS Database Encryption SDK Docs</a></td><td>2026-10</td><td>2026-12-01</td><td>high</td></tr><tr id="src-20"><td>[20]</td><td>`RapidFuzz` &gt;=3.0 `processor=None` breaking default, `token_set_ratio` subset behavior, and `snowballstemmer` Spanish stemming</td><td><a href="https://rapidfuzz.github.io/RapidFuzz/Usage/fuzz.html" target="_blank" rel="noopener">RapidFuzz Official Docs</a></td><td>2026-10</td><td>2026-12-01</td><td>high</td></tr><tr id="src-21"><td>[21]</td><td>MIT open-source licensing verification and LangSmith (\$39/seat/mo Plus) vs. Pydantic Logfire (\$0/10M spans, \$49/mo Team) pricing</td><td><a href="https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQE8y244fygndjGWsBC9Uvh9dBnl2Z_86aRlnqmbFs27Qh4BRVjKVCcvHs5BrlYM7u44KpKRUBsxpFcMjnJzerwCgkSqttJbkHOpeD_JnSJh42iP-OGX6g==" target="_blank" rel="noopener">LangChain &amp; Pydantic Pricing</a></td><td>2026-11</td><td>2026-12-01</td><td>high</td></tr><tr id="src-22"><td>[22]</td><td>`rfernet` Rust-bound Fernet decryption throughput (`~18.4 µs` per ~3 KB op, ~54k ops/sec; exact `&lt;100B` `cryptography.fernet` ratio `unverified`)</td><td><a href="https://pypi.org/project/rfernet/" target="_blank" rel="noopener">PyPI — rfernet</a></td><td>2026-10</td><td>2026-12-01</td><td>medium (`unverified`)</td></tr></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section id="staleness-map" class="card">
+        <h2>Staleness Map (Refresh Work Order)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Ref</th><th>Claim Summary</th><th>Class &amp; Window</th><th>Pub Date</th><th>Re-Check Date</th><th>Status on 2026-12-01</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><a class="cite" href="#src-17">[17]</a></td><td>BIRD-SQL ~77–80% Text-to-SQL ceiling vs. 92.96% human baseline</td><td><code>performance</code> (6m)</td><td>2025-11</td><td><strong>2026-05-01</strong></td><td>Check newer 2026 leaderboard updates on Refresh</td></tr>
+              <tr><td><a class="cite" href="#src-3">[3]</a></td><td>Per-superstep Postgres checkpointer I/O post-mortem <span class="badge badge-unverified">unverified</span></td><td><code>performance</code> (6m)</td><td>2026-01</td><td><strong>2026-07-01</strong></td><td>Benchmark directly if revisiting LangGraph</td></tr>
+              <tr><td><a class="cite" href="#src-1">[1]</a> <a class="cite" href="#src-4">[4]</a> <a class="cite" href="#src-7">[7]</a></td><td>PyPI versions (<code>langgraph 1.2.24</code>, <code>pydantic-ai-slim 2.77.0</code>, <code>openai-agents 0.26.0</code>)</td><td><code>versions</code> (1m)</td><td>2026-11</td><td><strong>2026-12-01</strong></td><td>Re-check latest PyPI patch before pinning <code>requirements.in</code></td></tr>
+              <tr><td><a class="cite" href="#src-8">[8]</a> <a class="cite" href="#src-9">[9]</a></td><td><code>openai-agents</code> LiteLLM issue &amp; Anthropic composable workflows</td><td><code>ecosystem</code> / <code>patterns</code></td><td>2024-12..2026-06</td><td><strong>2026-12-01</strong></td><td>Re-check only if reconsidering <code>openai-agents</code></td></tr>
+              <tr><td><a class="cite" href="#src-15">[15]</a> <a class="cite" href="#src-16">[16]</a> <a class="cite" href="#src-19">[19]</a></td><td>Gemini <code>thought_signature</code>, Groq <code>400 tool_use_failed</code>, searchable encryption</td><td><code>landscape</code> (3m)</td><td>2026-10</td><td><strong>2027-01-01</strong></td><td>Active · Next upcoming re-check</td></tr>
+              <tr><td><a class="cite" href="#src-21">[21]</a></td><td>LangSmith vs. Pydantic Logfire commercial pricing</td><td><code>pricing</code> (3m)</td><td>2026-11</td><td><strong>2027-02-01</strong></td><td>Active</td></tr>
+              <tr><td><a class="cite" href="#src-20">[20]</a> <a class="cite" href="#src-22">[22]</a></td><td><code>RapidFuzz</code> v3 rules, Snowball stemming, <code>rfernet</code> throughput</td><td><code>ecosystem</code> / <code>performance</code> (6m)</td><td>2026-10</td><td><strong>2027-04-01</strong></td><td>Active</td></tr>
+              <tr><td><a class="cite" href="#src-6">[6]</a> <a class="cite" href="#src-14">[14]</a></td><td><code>pydantic-ai-slim</code> <code>httpx2</code> cert caveats &amp; <code>FallbackModel</code> failover</td><td><code>ecosystem</code> (6m)</td><td>2026-11</td><td><strong>2027-05-01</strong></td><td>Active</td></tr>
+              <tr><td><a class="cite" href="#src-2">[2]</a> <a class="cite" href="#src-5">[5]</a> <a class="cite" href="#src-10">[10]</a> <a class="cite" href="#src-11">[11]</a> <a class="cite" href="#src-12">[12]</a> <a class="cite" href="#src-13">[13]</a> <a class="cite" href="#src-18">[18]</a></td><td>Core persistence, validation, and P2SQL defense patterns</td><td><code>patterns</code> (24m)</td><td>2025-06..2026-11</td><td><strong>2027-06-01..2028-11-01</strong></td><td>Active</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    document.querySelectorAll('a.cite').forEach(function (link) {
+      link.addEventListener('click', function () {
+        var details = document.getElementById('sources-details');
+        if (details && !details.open) {
+          details.open = true;
+        }
+      });
+    });
+  </script>
+</body>
+</html>

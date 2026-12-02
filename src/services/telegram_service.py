@@ -5,6 +5,7 @@ import logging
 import re
 from src.core.config import settings
 from src.core.http_client import get_http_client, make_timeout
+from src.core.security import sanitize_auth_tokens
 
 from typing import Optional
 
@@ -14,6 +15,13 @@ class TelegramService:
     def __init__(self):
         self.bot_token = settings.TELEGRAM_BOT_TOKEN
         self.api_url = f"https://api.telegram.org/bot{self.bot_token}"
+
+    def _redact(self, value: object) -> str:
+        """Redacts the configured bot token and any auth tokens from log strings."""
+        text = sanitize_auth_tokens(value)
+        if self.bot_token:
+            text = text.replace(self.bot_token, "[TELEGRAM_TOKEN_REDACTED]")
+        return text
 
     async def _post_with_retry(self, endpoint: str, max_attempts: int = 3, **kwargs) -> httpx.Response:
         """Low-level POST with automatic retry on transient network errors and Telegram 429s."""
@@ -51,7 +59,7 @@ class TelegramService:
                 if attempt == max_attempts:
                     raise
                 backoff = 0.5 * (2 ** (attempt - 1))
-                logger.warning(f"[Telegram Network Err] {net_err}. Retrying in {backoff:.2f}s (attempt {attempt}/{max_attempts})...")
+                logger.warning(f"[Telegram Network Err] {self._redact(net_err)}. Retrying in {backoff:.2f}s (attempt {attempt}/{max_attempts})...")
                 await asyncio.sleep(backoff)
 
     async def send_message(
@@ -78,9 +86,9 @@ class TelegramService:
                 await self.send_message(chat_id=chat_id, text=text, parse_mode=None, reply_markup=reply_markup)
             else:
                 resp_text = getattr(getattr(e, "response", None), "text", "")
-                logger.error(f"Failed to send telegram message to {chat_id}: {e} | Response: {resp_text}")
+                logger.error(f"Failed to send telegram message to {chat_id}: {self._redact(e)} | Response: {self._redact(resp_text)}")
         except Exception as e:
-            logger.error(f"Failed to send telegram message to {chat_id}: {e}")
+            logger.error(f"Failed to send telegram message to {chat_id}: {self._redact(e)}")
 
     async def edit_message_text(
         self,
@@ -112,10 +120,10 @@ class TelegramService:
                 return await self.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, parse_mode=None, reply_markup=reply_markup)
             if "message is not modified" in getattr(getattr(e, "response", None), "text", "").lower():
                 return True
-            logger.error(f"Failed to edit telegram message {message_id} in {chat_id}: {e}")
+            logger.error(f"Failed to edit telegram message {message_id} in {chat_id}: {self._redact(e)}")
             return False
         except Exception as e:
-            logger.error(f"Failed to edit telegram message {message_id} in {chat_id}: {e}")
+            logger.error(f"Failed to edit telegram message {message_id} in {chat_id}: {self._redact(e)}")
             return False
 
     async def answer_callback_query(
@@ -134,7 +142,7 @@ class TelegramService:
             await self._post_with_retry("answerCallbackQuery", json=payload)
             return True
         except Exception as e:
-            logger.error(f"Failed to answer callback query {callback_query_id}: {e}")
+            logger.error(f"Failed to answer callback query {callback_query_id}: {self._redact(e)}")
             return False
 
     async def delete_message(self, chat_id: int, message_id: int) -> bool:
@@ -146,7 +154,7 @@ class TelegramService:
             )
             return True
         except Exception as e:
-            logger.warning(f"Failed to delete message {message_id} in chat {chat_id}: {e}")
+            logger.warning(f"Failed to delete message {message_id} in chat {chat_id}: {self._redact(e)}")
             return False
 
     async def get_file_url(self, file_id: str) -> str:
@@ -187,7 +195,7 @@ class TelegramService:
                 if attempt == max_attempts:
                     raise
                 backoff = 0.5 * (2 ** (attempt - 1))
-                logger.warning(f"[Telegram Download Err] {net_err}. Retrying in {backoff:.2f}s (attempt {attempt}/{max_attempts})...")
+                logger.warning(f"[Telegram Download Err] {self._redact(net_err)}. Retrying in {backoff:.2f}s (attempt {attempt}/{max_attempts})...")
                 await asyncio.sleep(backoff)
 
 
@@ -208,7 +216,7 @@ class TelegramService:
                 )
                 response.raise_for_status()
         except Exception as e:
-            logger.error(f"Failed to send telegram document to {chat_id}: {e}")
+            logger.error(f"Failed to send telegram document to {chat_id}: {self._redact(e)}")
             raise e
 
     async def get_file_url(self, file_id: str) -> str | None:
@@ -227,7 +235,7 @@ class TelegramService:
                 return f"https://api.telegram.org/file/bot{self.bot_token}/{file_path}"
             return None
         except Exception as e:
-            logger.error(f"Failed to resolve file_id {file_id}: {e}")
+            logger.error(f"Failed to resolve file_id {file_id}: {self._redact(e)}")
             return None
 
     async def get_bot_username(self) -> str:
@@ -248,7 +256,7 @@ class TelegramService:
                 self._bot_username = data["result"]["username"]
                 return self._bot_username
         except Exception as e:
-            logger.error(f"Failed to fetch bot username via getMe: {e}")
+            logger.error(f"Failed to fetch bot username via getMe: {self._redact(e)}")
             
         return "UnknownBot"
 

@@ -1,5 +1,6 @@
 import sys
 import os
+import logging
 from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config
@@ -18,8 +19,9 @@ from src.db.models import Family, User, Transaction, FamilyInvite, ScheduledBill
 # access to the values within the .ini file in use.
 config = context.config
 
-# Interpret the config file for Python logging.
-if config.config_file_name is not None:
+# Interpret the config file for Python logging only when root logging is not already configured
+# (e.g. standalone `alembic` CLI runs). Programmatic startup in src/main.py configures INFO logging.
+if config.config_file_name is not None and not logging.getLogger().handlers:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Set target metadata from SQLModel

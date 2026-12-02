@@ -51,7 +51,7 @@ class DecoupledQueryPipeline:
         is_spanish: Optional[bool] = None
     ) -> str:
         ref_time = reference_time or datetime.now(timezone.utc)
-        logger.info(f"[DecoupledQueryPipeline] Executing query: {text!r} for family {family_id}")
+        logger.info(f"[DecoupledQueryPipeline] Executing query (text_len={len(text)}) for family {family_id}")
 
         # Stage 1: AST Normalizer
         ast = await self.normalizer.normalize(text, reference_time=ref_time, tz_name=tz_name)

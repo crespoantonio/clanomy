@@ -63,7 +63,7 @@ class PaddleService:
             h1 = params.get("h1")
 
             if not ts_str or not h1:
-                logger.warning(f"Paddle signature verification failed: invalid header format '{signature_header}'")
+                logger.warning("Paddle signature verification failed: invalid header format")
                 return False
 
             ts = int(ts_str)

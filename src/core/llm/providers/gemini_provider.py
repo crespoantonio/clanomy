@@ -383,7 +383,7 @@ class GeminiProvider(BaseLLMProvider):
             for fc in function_calls:
                 fn_name = fc.get("name")
                 fn_args = fc.get("args") or {}
-                logger.info(f"[Agentic Tool Call] Gemini invoking tool '{fn_name}' with args {fn_args}")
+                logger.info(f"[Agentic Tool Call] Gemini invoking tool '{fn_name}' with arg_keys={list(fn_args.keys())}")
 
                 try:
                     tool_output = await tool_executor(fn_name, fn_args)

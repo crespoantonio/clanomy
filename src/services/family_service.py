@@ -280,7 +280,7 @@ class FamilyService:
                 )
                 return True, msg, target_family
         except Exception as e:
-            logger.error(f"Failed to join family via invite token={token} for user_id={user_id}: {e}")
+            logger.error(f"Failed to join family via invite for user_id={user_id}: {e}")
             return False, "An unexpected error occurred while joining the family.", None
 
     def get_family_info(self, user_id: UUID) -> Dict[str, Any]:

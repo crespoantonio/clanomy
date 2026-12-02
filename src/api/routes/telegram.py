@@ -577,7 +577,7 @@ async def telegram_webhook(
                     tf = get_timezone_finder()
                     tz_name = tf.timezone_at(lat=float(lat), lng=float(lon))
                 except Exception as e:
-                    logger.warning(f"Error determining timezone from location ({lat}, {lon}): {e}")
+                    logger.warning(f"Error determining timezone from location: {e}")
                     tz_name = None
 
                 is_spanish = (from_user.get("language_code") or "").lower().startswith("es")

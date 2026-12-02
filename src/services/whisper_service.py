@@ -144,14 +144,17 @@ class WhisperService:
                 if len(audio_bytes) > max_size:
                     raise InferenceError(f"Audio file is too large ({len(audio_bytes)} bytes > {max_size} bytes limit)")
             except Exception as e:
-                logger.error(f"Failed to download audio from {audio_url}: {e}", exc_info=True)
+                safe_url = sanitize_exception_message(audio_url)
+                safe_err = sanitize_exception_message(e)
+                logger.error(f"Failed to download audio from {safe_url}: {safe_err}")
                 if not isinstance(e, InferenceError):
-                    raise InferenceError(f"Failed to download audio from {audio_url}: {e}")
+                    raise InferenceError(f"Failed to download audio from {safe_url}: {safe_err}")
                 raise
 
 
             if not audio_bytes or len(audio_bytes) == 0:
-                raise InferenceError(f"Downloaded audio from {audio_url} is empty")
+                safe_url = sanitize_exception_message(audio_url)
+                raise InferenceError(f"Downloaded audio from {safe_url} is empty")
 
         # 3. Cloud Audio Inference (Gemini Multimodal OR Groq/OpenAI Cloud Whisper)
         if settings.AI_API_KEY and settings.AI_API_KEY.strip():
